@@ -1,0 +1,97 @@
+.floating-clock {
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+  background: #1d334e;
+  color: #f2f7fd;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.floating-clock header {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  display: flex;
+  gap: 3px;
+  opacity: 0;
+  transition: opacity 0.14s;
+  z-index: 1;
+}
+.floating-clock:hover header,
+.floating-clock:focus-within header {
+  opacity: 1;
+}
+.floating-clock button {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 6px;
+  padding: 0;
+  color: inherit;
+  -webkit-app-region: no-drag;
+}
+.floating-clock button:hover {
+  background: #38516b;
+}
+.floating-clock .floating-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  line-height: 1.1;
+}
+.floating-time-row strong {
+  font-size: min(3.25rem, 54px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.floating-detail {
+  font-size: min(0.875rem, 16px);
+  color: #cedff1;
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.digits .floating-detail {
+  position: absolute;
+  bottom: 5px;
+  opacity: 0;
+}
+.digits:hover .floating-detail,
+.digits:focus-within .floating-detail,
+.digits .failed {
+  opacity: 1;
+}
+.digits:hover .floating-time-row strong,
+.digits:focus-within .floating-time-row strong {
+  font-size: 46px;
+}
+.clock-face {
+  width: 168px;
+  height: 168px;
+  flex-shrink: 0;
+}
+.dial {
+  padding-top: 24px;
+  gap: 4px;
+}
+.dial .floating-time-row strong {
+  font-size: 26px;
+  letter-spacing: 0;
+}
+.dial .floating-time-row span {
+  font-size: 14px;
+  color: #bdd2e9;
+}
+.dial .floating-detail {
+  font-size: 14px;
+}
