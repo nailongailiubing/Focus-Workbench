@@ -8,50 +8,84 @@
   background: var(--clock-bg);
   color: var(--ink);
   user-select: none;
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
   font-family: 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
   font-variant-numeric: tabular-nums;
 }
-.floating-clock:after {
-  content: '';
+
+/* A normal pointer surface sits below every control, not a native caption
+   surrounding them: Windows must deliver hover/click/drag to Chromium. */
+.clock-mover {
   position: absolute;
   inset: 0;
-  border: 5px solid transparent;
-  pointer-events: none;
-}
-.floating-clock header,
-.floating-detail,
-.clock-grip {
-  position: absolute;
-  opacity: 0;
-  transition: opacity 0.18s;
-  z-index: 3;
+  z-index: 2;
+  cursor: move;
+  touch-action: none;
 }
 .floating-clock header {
+  position: absolute;
+  top: 7px;
+  left: 8px;
+  right: 8px;
+  z-index: 6;
   display: flex;
   align-items: center;
-  top: 4px;
-  right: 6px;
-  padding: 2px;
-  border-radius: 22px;
-  background: color-mix(in srgb, var(--clock-bg) 88%, var(--ink) 12%);
-  box-shadow: 0 3px 14px #0002;
-  -webkit-app-region: no-drag;
-}
-.floating-clock:is(:hover, .resizing, :has(:focus-visible))
-  :is(header, .floating-detail, .clock-grip),
-.floating-clock .failed {
-  opacity: 1;
+  justify-content: flex-end;
+  gap: 2px;
+  pointer-events: none;
 }
 .floating-clock button {
-  display: grid;
-  place-items: center;
-  color: inherit;
-  border-radius: 50%;
-  width: clamp(23px, 10vmin, 32px);
-  height: clamp(23px, 10vmin, 32px);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
-  -webkit-app-region: no-drag;
+  border-radius: 50%;
+  color: inherit;
+  flex: none;
+  width: clamp(21px, 11vw, 30px);
+  height: clamp(21px, 11vw, 30px);
+  opacity: 0.82;
+}
+.floating-clock button:hover,
+.floating-clock button:focus-visible {
+  opacity: 1;
+}
+.floating-clock header button:first-child {
+  margin-right: auto;
+  gap: 4px;
+  width: auto;
+  padding: 0 7px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.floating-clock header button:first-child:hover {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.floating-clock button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+.floating-clock button svg {
+  pointer-events: none;
+}
+.clock-grip {
+  opacity: 0.76;
+}
+.clock-grip:hover {
+  opacity: 1;
+}
+.floating-detail {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s;
+}
+.floating-clock:is(:hover, :focus-within) .floating-detail,
+.floating-detail.failed {
+  opacity: 1;
 }
 .floating-clock button:hover {
   background: color-mix(in srgb, var(--ink) 15%, transparent);
@@ -138,56 +172,11 @@
   background: #9c3131;
   color: white;
 }
-@media (max-height: 115px) {
-  .digits header {
-    top: 1px;
-  }
-  .digits .floating-detail {
-    bottom: 0;
-  }
-  .digits button {
-    height: 20px;
-  }
-}
-
-.floating-clock header button:first-child {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: auto;
-  gap: 4px;
-  padding: 0 8px;
-  border-radius: 18px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.floating-clock header {
-  opacity: 1;
-  background: transparent;
-  box-shadow: none;
-  left: 5px;
-  justify-content: flex-end;
-  -webkit-app-region: drag;
-}
-.floating-clock header button:not(:first-child) {
-  opacity: 0;
-  transition: opacity 0.16s;
-}
-.floating-clock header button:first-child {
-  opacity: 0.79;
-  margin-right: auto;
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.floating-clock:is(:hover, .resizing, :has(:focus-visible)) header button {
-  opacity: 1;
-}
-.floating-clock:is(:hover, .resizing, :has(:focus-visible)) header {
-  background: color-mix(in srgb, var(--clock-bg) 92%, var(--ink) 8%);
-}
 .dial .countdown,
 .dial > .analog {
-  width: min(92vw, calc(100vh - 56px));
-  height: min(92vw, calc(100vh - 56px));
+  width: min(92vw, calc(100vh - 60px));
+  height: min(92vw, calc(100vh - 60px));
+  transform: translateY(4px);
 }
 .dial .countdown .clock-face {
   width: 100%;
@@ -201,16 +190,29 @@
 .digits .wide-time strong {
   font-size: min(23vw, 42vh);
 }
-@media (max-width: 200px) {
-  .floating-clock header {
-    top: 1px;
-    right: 3px;
+
+@media (max-width: 214px) {
+  .floating-clock header button:first-child svg {
+    display: none;
   }
   .floating-clock header button:first-child {
-    padding: 0 6px;
+    padding: 0 5px;
+  }
+  .floating-clock header {
+    gap: 1px;
+  }
+  .digits strong {
+    font-size: 39vh;
+  }
+  .digits .wide-time strong {
+    font-size: 36vh;
+  }
+  .digits .floating-detail {
+    bottom: 0;
+    max-width: 70%;
+    padding: 0 5px;
   }
 }
-
 .clock-edge {
   position: absolute;
   z-index: 5;
@@ -250,7 +252,7 @@
   right: 0;
 }
 .clock-edge.clock-grip {
-  padding: 4px;
+  padding: 6px;
 }
 .floating-clock.resizing * {
   transition: none;
