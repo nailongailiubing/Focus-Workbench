@@ -1,6 +1,7 @@
 import type { State } from '../core/model';
 export type Result = {
   ok: boolean;
+  clockOpen: boolean;
   state: State;
   banner: string;
   dataPath: string;
