@@ -1,3 +1,4 @@
+import { tasksOn } from './repeat';
 import { State, FocusRecord, localDate } from './model';
 export function dayBounds(date: string) {
   const start = new Date(date + 'T00:00:00');
@@ -17,7 +18,11 @@ export function durationIn(records: FocusRecord[], start: number, end: number) {
   );
 }
 export function summary(s: State, start: number, end: number) {
-  const planned = s.tasks.filter(
+  const source =
+    s.tasks.some((t) => t.daily) && Number.isFinite(start) && Number.isFinite(end)
+      ? tasksOn(s, daysBetween(new Date(start), new Date(end)))
+      : s.tasks;
+  const planned = source.filter(
     (t) =>
       !t.deletedAt &&
       t.planDate &&

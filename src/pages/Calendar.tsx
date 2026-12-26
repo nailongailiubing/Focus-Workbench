@@ -1,3 +1,4 @@
+import { tasksOn } from '../../core/repeat';
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { State, Task, localDate } from '../../core/model';
@@ -35,7 +36,10 @@ export function CalendarPage({
   if (mode === 'month') first.setDate(1);
   const start = offset(first, -((first.getDay() + 6) % 7));
   const days = Array.from({ length: mode === 'month' ? 42 : 7 }, (_, i) => offset(start, i));
-  const tasks = state.tasks.filter((t) => !t.deletedAt).sort((a, b) => a.order - b.order);
+  const tasks = tasksOn(
+    state,
+    days.map((d) => localDate(d)),
+  ).sort((a, b) => a.order - b.order);
   const limit = mode === 'week' ? 8 : 2;
   function shift(n: number) {
     const d = new Date(cursor);
@@ -119,6 +123,7 @@ export function CalendarPage({
                         className={`calendar-task ${t.status === 'done' ? 'done' : t.dueDate && t.dueDate < today ? 'overdue' : ''}`}
                       >
                         {t.status === 'done' ? '✓ ' : ''}
+                        {t.daily ? '↻ ' : ''}
                         {t.title}
                       </span>
                     ))}

@@ -15,7 +15,17 @@ export function Records({ state }: { state: State }) {
         (!cat || (r.categoryId ?? 'none') === cat),
     )
     .sort((a, b) => b.startedAt - a.startedAt);
-  const tasks = [...new Map(state.records.map((r) => [r.taskId, r.taskTitle])).entries()],
+  const tasks = [
+      ...new Map(
+        state.records.map((r) => {
+          const task = state.tasks.find((t) => t.id === r.taskId);
+          return [
+            r.taskId,
+            task?.daily ? r.taskTitle + ' · ' + task.planDate : r.taskTitle,
+          ] as const;
+        }),
+      ).entries(),
+    ],
     cats = [
       ...new Map(state.records.map((r) => [r.categoryId ?? 'none', r.categoryName])).entries(),
     ];

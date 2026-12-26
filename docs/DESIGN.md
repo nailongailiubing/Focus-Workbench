@@ -54,3 +54,8 @@ Windows x64 程序由 electron-builder 打包；定制 NSIS 脚本直接生成�
 - https://www.electronjs.org/docs/latest/tutorial/context-isolation
 - https://www.electron.build/docs/features/multi-platform-build/
 - https://www.electron.build/nsis/
+
+
+## 1.5 每日任务与外观
+
+core/repeat.ts 使用本地日历日期投影每日任务。首日为原任务，后续日期以「首日 ID@日期」标识，完成、编辑、计时或删除时才持久化独立实例。单日删除保留例外；停止系列更新 repeatUntil 并标记后续实例，历史计时数据独立保留。日历和统计按所查区间投影，不生成无限记录。备份包含系列规则及例外，CSV 仅用于查看。配色保存在 settings 中，位置及大小保存在 floating-clock.json 中。浮窗仅能通过受限 IPC 调整自身大小，主进程校验尺寸并限制范围。

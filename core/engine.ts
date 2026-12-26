@@ -1,3 +1,4 @@
+import { resolveTask, truncateSeries, previousDay } from './repeat';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -19,8 +20,8 @@ export class Engine {
     private now: () => number = Date.now,
   ) {}
   private task(id: string) {
-    const t = this.state.tasks.find((t) => t.id === id && !t.deletedAt);
-    if (!t) throw Error('任务不存在');
+    const t = resolveTask(this.state, id);
+    if (!t || t.deletedAt) throw Error('任务不存在');
     return t;
   }
   private seal(t: Timer, now: number) {
@@ -166,6 +167,19 @@ export class Engine {
         if (p.data.autoPlan) delete p.data.rhythm;
         if (p.data.categoryId && !this.state.categories.some((c) => c.id === p.data.categoryId))
           throw Error('分类不存在');
+        if (previous?.daily && (!p.data.daily || previous.planDate !== p.data.planDate))
+          throw Error('请通过删除选项停止重复');
+        if (p.data.daily) {
+          const day = p.data.planDate;
+          if (!day || (!previous?.daily && day < localDate(new Date(now))))
+            throw Error('请选择今天或之后的开始日期');
+          if (p.data.repeatUntil && p.data.repeatUntil < day)
+            throw Error('重复结束日不能早于开始日');
+          p.data.dueDate = null;
+          if (previous?.seriesId) p.data.repeatUntil = previous.repeatUntil;
+          if (previous?.daily && !previous.seriesId && previous.repeatUntil !== p.data.repeatUntil)
+            throw Error('请通过删除选项调整重复范围');
+        } else p.data.repeatUntil = null;
         if (previous) {
           const t = previous;
           if (this.state.timer?.taskId === t.id && p.data.status === 'done')
@@ -192,9 +206,14 @@ export class Engine {
         t.completedAt = t.status === 'done' ? now : null;
         break;
       }
+      case 'task.deleteFuture':
       case 'task.delete': {
         const t = this.task(z.string().parse(payload));
         if (this.state.timer?.taskId === t.id) throw Error('请先结束当前专注，再删除任务');
+        if (action === 'task.deleteFuture' && t.daily && t.planDate) {
+          if (t.planDate < localDate(new Date(now))) throw Error('请在今日或未来的日历里停止重复');
+          truncateSeries(this.state, t, t.seriesId ? previousDay(t.planDate) : t.planDate, now);
+        }
         t.deletedAt = now;
         break;
       }

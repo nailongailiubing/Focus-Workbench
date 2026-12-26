@@ -1,6 +1,6 @@
 {
   "name": "focus-workbench",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Focus 工作台 — 本地任务与专注管理",
   "author": "Focus Workbench",
@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build && node scripts/build.mjs",
     "start": "electron .",
     "test": "node --import tsx --test tests/*.test.ts",
-    "test:e2e": "node tests/e2e.cjs && node tests/reliability.cjs",
+    "test:e2e": "node tests/e2e.cjs && node tests/reliability.cjs && node tests/features.cjs",
     "dist:win": "npm run build && electron-builder --win nsis --x64",
     "pack:win": "npm run build && electron-builder --win --dir --x64"
   },

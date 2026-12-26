@@ -1,0 +1,157 @@
+.repeat-choice,
+.color-row,
+.colors-head,
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.repeat-choice,
+.colors-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.repeat-choice {
+  margin-bottom: 12px;
+}
+.repeat-choice > span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.repeat-choice .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.repeat-choice .segmented button.selected:disabled {
+  opacity: 1;
+}
+.stop-series {
+  color: var(--red);
+}
+.daily-badge {
+  color: var(--blue-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.palette {
+  margin-top: 20px;
+  padding: 15px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 13px;
+}
+.colors-head h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+.color-row {
+  flex-wrap: wrap;
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+.swatches {
+  gap: 9px;
+  margin-right: auto;
+}
+.swatches button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #80808044;
+}
+.swatches button[aria-pressed='true'],
+.swatches button:hover {
+  outline: 2px solid var(--blue-text);
+  outline-offset: 2px;
+}
+.palette label.tint-picker {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 8px;
+  padding: 4px 9px 4px 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  font:
+    600 0.88rem Consolas,
+    monospace;
+}
+.tint-picker input[type='color'] {
+  appearance: none;
+  width: 23px;
+  height: 23px;
+  border-radius: 5px;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.tint-picker input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.tint-picker input::-webkit-color-swatch {
+  border: 1px solid #8884;
+  border-radius: 5px;
+}
+.page-header h1,
+.calendar-toolbar h2,
+.daily-intro h2 {
+  color: var(--on-page, var(--text));
+}
+.header-date,
+.daily-intro .next-label {
+  color: var(--on-page-muted, var(--muted));
+}
+:root[data-tinted] :is(.primary, .today .day-number, .start-task, .day-add:hover, .brand-mark) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+:root[data-tinted] .primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+:root[data-tinted] .timer-card:not(.resting) {
+  --surface: var(--panel-color);
+  --accent: var(--panel-accent);
+  --accent-bg: color-mix(in srgb, var(--surface), white 13%);
+  --border: color-mix(in srgb, var(--surface), white 22%);
+  --muted: #ffffffcf;
+}
+:root[data-tinted] .timer-card .primary {
+  background: var(--text);
+  color: var(--surface) !important;
+}
+:root[data-tinted] .timer-card .primary:hover {
+  background: color-mix(in srgb, var(--text), var(--accent) 25%);
+}
+:root[data-tinted] .switch-row input:checked:before {
+  background: var(--on-accent);
+}
+:root[data-tinted] .switch-row input:checked {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+:root[data-tinted] .check-button:hover {
+  border-color: var(--blue-text);
+}
+:root[data-tinted] .task-title:hover {
+  color: var(--blue-text);
+}
+:root[data-tinted] .brand-mark {
+  box-shadow: inset 0 0 0 1px #80808038;
+}
+:root[data-tinted] .primary {
+  box-shadow: inset 0 0 0 1px #80808038;
+}
+:root[data-tinted] .new-task {
+  color: var(--blue-text);
+}
+:root[data-tinted] .timer-card .primary {
+  box-shadow: none;
+}
+.confirm footer {
+  flex-wrap: wrap;
+}

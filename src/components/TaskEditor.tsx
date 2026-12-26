@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
+import { X, Repeat2, CalendarCheck } from 'lucide-react';
 import { Category, Task, TaskInput, Settings, Rhythm, localDate } from '../../core/model';
 import { PlanPreview } from './PlanPreview';
 const fields = [
@@ -36,6 +36,8 @@ export function TaskEditor({
   const [data, setData] = useState<TaskInput>(
     task
       ? {
+          daily: task.daily,
+          repeatUntil: task.repeatUntil,
           title: task.title,
           notes: task.notes,
           categoryId: task.categoryId,
@@ -71,15 +73,17 @@ export function TaskEditor({
   const estimate = Number(minutes);
   const problem = !data.title.trim()
     ? '请填写任务名称'
-    : data.autoPlan
-      ? !Number.isInteger(estimate) || estimate < 30 || estimate > 1440
-        ? '总时间需为 30–1440 的整数'
-        : ''
-      : invalidField
-        ? invalidField.name + '请填 1–' + invalidField.max + ' 的整数'
-        : !Number.isInteger(estimate) || estimate < 0 || estimate > 100000
-          ? '预计耗时需为 0–100000 的整数'
-          : '';
+    : data.daily && (!data.planDate || (data.repeatUntil && data.repeatUntil < data.planDate))
+      ? '请选择有效的重复日期'
+      : data.autoPlan
+        ? !Number.isInteger(estimate) || estimate < 30 || estimate > 1440
+          ? '总时间需为 30–1440 的整数'
+          : ''
+        : invalidField
+          ? invalidField.name + '请填 1–' + invalidField.max + ' 的整数'
+          : !Number.isInteger(estimate) || estimate < 0 || estimate > 100000
+            ? '预计耗时需为 0–100000 的整数'
+            : '';
   const today = localDate();
   const historical = !!task?.planDate && task.planDate < today && task.planDate === data.planDate;
   function set<K extends keyof TaskInput>(k: K, v: TaskInput[K]) {
@@ -135,6 +139,39 @@ export function TaskEditor({
               onChange={(e) => set('title', e.target.value)}
             />
           </label>
+          <div className="repeat-choice">
+            <div role="group" aria-label="任务类型" className="segmented">
+              <button
+                type="button"
+                disabled={!!task?.daily}
+                aria-pressed={!data.daily}
+                className={!data.daily ? 'selected' : ''}
+                onClick={() => set('daily', false)}
+              >
+                <CalendarCheck size={16} />
+                一次性
+              </button>
+              <button
+                type="button"
+                disabled={historical && !task?.daily}
+                aria-pressed={!!data.daily}
+                className={data.daily ? 'selected' : ''}
+                onClick={() => set('daily', true)}
+              >
+                <Repeat2 size={17} />
+                长期 · 每天
+              </button>
+            </div>
+            {data.daily && (
+              <span>
+                {task?.seriesId
+                  ? '只编辑当天，其他日期不变'
+                  : task?.daily
+                    ? '同步至还未单独操作的日期'
+                    : '每天独立计时和完成'}
+              </span>
+            )}
+          </div>
           <div className="form-grid">
             <label>
               分类
@@ -164,24 +201,38 @@ export function TaskEditor({
               </select>
             </label>
             <label>
-              计划日期
+              {data.daily && !task?.seriesId ? '开始日期' : '计划日期'}
               <input
                 type="date"
                 min={historical ? undefined : today}
                 required={!task || task.planDate !== null}
-                readOnly={!task}
+                readOnly={!task || !!task.daily}
                 value={data.planDate ?? ''}
                 onChange={(e) => set('planDate', e.target.value || null)}
               />
             </label>
-            <label>
-              截止日期
-              <input
-                type="date"
-                value={data.dueDate ?? ''}
-                onChange={(e) => set('dueDate', e.target.value || null)}
-              />
-            </label>
+            {data.daily ? (
+              <label>
+                重复至{!data.repeatUntil ? '（不填则长期）' : ''}
+                <input
+                  type="date"
+                  aria-label="重复至"
+                  min={data.planDate ?? today}
+                  readOnly={!!task?.daily}
+                  value={data.repeatUntil ?? ''}
+                  onChange={(e) => set('repeatUntil', e.target.value || null)}
+                />
+              </label>
+            ) : (
+              <label>
+                截止日期
+                <input
+                  type="date"
+                  value={data.dueDate ?? ''}
+                  onChange={(e) => set('dueDate', e.target.value || null)}
+                />
+              </label>
+            )}
             <label>
               {data.autoPlan ? '总时间（含休息，分钟）' : '预计耗时（分钟）'}
               <input
@@ -270,7 +321,7 @@ export function TaskEditor({
             <p className="muted small">创建于 {new Date(task.createdAt).toLocaleString('zh-CN')}</p>
           )}
           <footer>
-            {task && (
+            {task && !task.daily && (
               <button type="button" className="text-button" onClick={() => set('planDate', today)}>
                 安排到今天
               </button>

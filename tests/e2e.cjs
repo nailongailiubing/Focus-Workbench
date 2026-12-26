@@ -324,7 +324,7 @@ async function screenshot(name) {
       [true, true, false],
     );
     await clock.waitForFunction(
-      (value) => document.querySelector('.floating-time-row strong').textContent !== value,
+      (value) => document.querySelector('[aria-label="剩余时间"]').textContent !== value,
       before,
     );
     await clock.getByRole('button', { name: '暂停计时', exact: true }).click();

@@ -33,6 +33,8 @@ export const taskInputSchema = z
     priority: z.enum(['low', 'medium', 'high']),
     planDate: date.nullable(),
     dueDate: date.nullable(),
+    daily: z.boolean().optional(),
+    repeatUntil: date.nullable().optional(),
     autoPlan: z.boolean().optional(),
     rhythm: rhythmSchema.optional(),
     estimateMinutes: z.number().int().min(0).max(100000),
@@ -41,6 +43,7 @@ export const taskInputSchema = z
   .strict();
 export const taskSchema = taskInputSchema.extend({
   id,
+  seriesId: z.string().uuid().optional(),
   createdAt: stamp,
   completedAt: stamp.nullable(),
   order: z.number().finite(),
@@ -48,6 +51,8 @@ export const taskSchema = taskInputSchema.extend({
 });
 export const settingsSchema = z
   .object({
+    accentColor: categorySchema.shape.color.optional(),
+    backgroundColor: categorySchema.shape.color.optional(),
     fontSize: z.union([z.literal(15), z.literal(16), z.literal(18), z.literal(20)]).default(16),
     theme: z.enum(['light', 'dark', 'system']),
     ...rhythmSchema.shape,
@@ -116,7 +121,26 @@ export const stateSchema = z
       if (new Set(list.map((x) => x.id)).size !== list.length) issue('重复数据 ID');
     const cats = new Set(s.categories.map((x) => x.id)),
       tasks = new Set(s.tasks.map((x) => x.id));
+    const roots = new Map(s.tasks.filter((t) => t.daily && !t.seriesId).map((t) => [t.id, t]));
     for (const t of s.tasks) {
+      if (
+        t.daily &&
+        (!t.planDate || t.dueDate || (!t.seriesId && t.repeatUntil && t.repeatUntil < t.planDate))
+      )
+        issue('重复日期无效');
+      if (t.daily && !t.seriesId && !z.string().uuid().safeParse(t.id).success)
+        issue('重复任务标识无效');
+      if (t.seriesId) {
+        const root = roots.get(t.seriesId);
+        if (
+          !root ||
+          !t.daily ||
+          !t.planDate ||
+          t.planDate <= root.planDate! ||
+          t.id !== t.seriesId + '@' + t.planDate
+        )
+          issue('重复任务关联无效');
+      }
       if (t.autoPlan && (t.estimateMinutes < 1 || t.estimateMinutes > 1440))
         issue('无效的任务总时间');
       if (t.categoryId && !cats.has(t.categoryId)) issue('任务分类不存在');

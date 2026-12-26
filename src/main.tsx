@@ -4,6 +4,7 @@ import App from './App';
 import { FloatingClock } from './components/FloatingClock';
 import './style.css';
 import './redesign.css';
+import './personal.css';
 class Boundary extends React.Component<{ children: React.ReactNode }, { error: boolean }> {
   state = { error: false };
   static getDerivedStateFromError() {

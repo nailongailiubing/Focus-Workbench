@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
-import { ArrowUpRight, Pause, Play, X, Clock3, Binary } from 'lucide-react';
-import { elapsed } from '../../core/model';
+import { useEffect, useState, useRef } from 'react';
+import { Bell, Grip, ArrowUpRight, Pause, Play, X, Clock3, Binary } from 'lucide-react';
+import { localDate, elapsed } from '../../core/model';
 import type { ClockResult } from '../api';
+import { readable } from '../theme';
 import './floating-clock.css';
 
 export function FloatingClock() {
+  const drag = useRef({ x: 0, y: 0 });
   const [state, setState] = useState<ClockResult>();
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
@@ -58,8 +60,27 @@ export function FloatingClock() {
   const label = timer ? '剩余时间' : '当前时间';
   const status =
     timer?.status === 'paused' ? '已暂停' : timer?.status === 'ready' ? '待开始' : phase;
+  const left = timer ? Math.max(0, timer.targetMs - elapsed(timer, now)) : 0;
+  const finish = new Date(now + left);
+  const ending =
+    (localDate(finish) !== localDate(date) ? '明天 ' : '') +
+    finish.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const tint = state?.accentColor;
+  const bg = state?.backgroundColor ?? '#101115';
+  const ink = readable(bg);
+  const faceColor = tint ?? (timer && timer.phase !== 'focus' ? '#5cdcb0' : '#ff9e38');
   return (
-    <main className={'floating-clock ' + (dial ? 'dial' : 'digits')} title={timer?.taskTitle}>
+    <main
+      className={'floating-clock ' + (dial ? 'dial' : 'digits')}
+      title={timer?.taskTitle}
+      style={
+        {
+          '--clock-bg': bg,
+          '--ink': ink,
+          '--glow': readable(bg, faceColor, 3),
+        } as React.CSSProperties
+      }
+    >
       <header>
         <button
           disabled={busy}
@@ -94,18 +115,57 @@ export function FloatingClock() {
           <X size={17} />
         </button>
       </header>
-      {dial ? (
-        <Face
-          date={date}
-          fraction={timer ? 1 - elapsed(timer, now) / timer.targetMs : undefined}
-          rest={!!timer && timer.phase !== 'focus'}
-        />
-      ) : null}
-      <div className="floating-time-row">
-        {dial && timer && <span>{status}</span>}
-        <strong aria-label={label}>{time}</strong>
-      </div>
-      <div className={'floating-detail' + (error ? ' failed' : '')} title={timer?.taskTitle}>
+      {dial && !timer ? (
+        <Face date={date} />
+      ) : (
+        <div className={'countdown' + (seconds >= 6000 ? ' wide-time' : '')}>
+          {dial && timer && (
+            <>
+              <svg className="clock-face" viewBox="0 0 200 200" aria-hidden="true">
+                <circle
+                  cx="100"
+                  cy="100"
+                  r="94"
+                  fill="none"
+                  stroke="currentColor"
+                  opacity=".12"
+                  strokeWidth="4.5"
+                />
+                <circle
+                  cx="100"
+                  cy="100"
+                  r="94"
+                  pathLength="1"
+                  fill="none"
+                  stroke="var(--glow)"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray="1"
+                  strokeDashoffset={1 - left / timer.targetMs}
+                  transform="rotate(-90 100 100)"
+                />
+              </svg>
+              <div className="finish" aria-label="预计结束时间">
+                {running ? (
+                  <>
+                    <Bell fill="currentColor" />
+                    {ending}
+                  </>
+                ) : (
+                  status
+                )}
+              </div>
+            </>
+          )}
+          <strong aria-label={label}>{time}</strong>
+          {dial && timer && (
+            <div className="total" aria-label="本轮总时长">
+              {phase} · {timer.targetMs / 60000} 分钟
+            </div>
+          )}
+        </div>
+      )}
+      <div className={'floating-detail' + (error ? ' failed' : '')}>
         {error ||
           (timer
             ? (dial ? '' : status + ' · ') + timer.taskTitle
@@ -115,82 +175,109 @@ export function FloatingClock() {
                 weekday: 'short',
               }))}
       </div>
+      <div
+        className="clock-grip"
+        title="拖动调整大小"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.screenX - innerWidth, y: e.screenY - innerHeight };
+        }}
+        onPointerMove={(e) => {
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          void window.clockAPI
+            .request('clock.resize', {
+              width: e.screenX - drag.current.x,
+              height: e.screenY - drag.current.y,
+            })
+            .catch(() => setError('缩放失败'));
+        }}
+      >
+        <Grip size={16} aria-hidden="true" />
+      </div>
     </main>
   );
 }
-
-function Face({ date, fraction, rest }: { date: Date; fraction?: number; rest: boolean }) {
-  const sec = date.getSeconds();
-  const min = date.getMinutes() + sec / 60;
-  const hours = (date.getHours() % 12) + min / 60;
-  const accent = rest ? '#8adab8' : '#9ac9ff';
+function Face({ date }: { date: Date }) {
+  const seconds = date.getSeconds(),
+    minutes = date.getMinutes() + seconds / 60,
+    hours = (date.getHours() % 12) + minutes / 60;
   return (
     <svg
-      className="clock-face"
+      className="clock-face analog"
       role="img"
       aria-label={'指针时钟 ' + date.toLocaleTimeString('zh-CN', { hour12: false })}
       viewBox="-100 -100 200 200"
     >
-      <circle r="96" fill="#192e47" stroke="#435c77" strokeWidth="4" />
-      {fraction !== undefined && (
-        <circle
-          r="96"
-          stroke={accent}
-          fill="none"
-          strokeWidth="4"
-          pathLength={100}
-          strokeDasharray={String(fraction * 100) + ' 100'}
-          transform="rotate(-90)"
-        />
-      )}
+      <circle
+        r="98"
+        fill="currentColor"
+        fillOpacity=".035"
+        stroke="currentColor"
+        strokeOpacity=".12"
+      />
       {Array.from({ length: 60 }, (_, i) => (
         <line
           key={i}
           transform={'rotate(' + i * 6 + ')'}
-          y1="-88"
-          y2={i % 5 === 0 ? -79 : -85}
-          stroke={i % 5 === 0 ? '#f4f7fa' : '#728ca7'}
-          strokeWidth={i % 5 === 0 ? 2.4 : 1.2}
+          y1="-91"
+          y2={i % 5 ? -87 : -81}
+          stroke={i === 0 ? 'var(--glow)' : 'currentColor'}
+          opacity={i % 5 ? 0.36 : 1}
+          strokeWidth={i % 5 ? 1 : 2.4}
           strokeLinecap="round"
         />
       ))}
-      {[12, 3, 6, 9].map((h, i) => (
+      {[12, 3, 6, 9].map((v, i) => (
         <text
-          key={h}
-          x={[0, 64, 0, -64][i]}
-          y={[-63, 0, 63, 0][i]}
-          fill="#dfebfa"
-          fontSize="17"
+          key={i}
+          x={[0, 66, 0, -66][i]}
+          y={[-66, 0, 66, 0][i]}
+          fontSize="16"
+          fontWeight="500"
           textAnchor="middle"
           dominantBaseline="central"
+          fill="currentColor"
         >
-          {h}
+          {v}
         </text>
       ))}
-      <g strokeLinecap="round">
+      <text
+        x="0"
+        y="-37"
+        fill="currentColor"
+        opacity=".58"
+        textAnchor="middle"
+        fontSize="8"
+        letterSpacing="1.8"
+      >
+        FOCUS
+      </text>
+      <rect x="-14" y="31" width="28" height="17" rx="5" fill="currentColor" opacity=".09" />
+      <text
+        x="0"
+        y="40"
+        fill="currentColor"
+        fontSize="11"
+        fontWeight="600"
+        textAnchor="middle"
+        dominantBaseline="central"
+      >
+        {String(date.getDate()).padStart(2, '0')}
+      </text>
+      <g strokeLinecap="round" stroke="currentColor">
+        <line transform={'rotate(' + hours * 30 + ')'} y1="5" y2="-46" strokeWidth="6.2" />
+        <line transform={'rotate(' + minutes * 6 + ')'} y1="6" y2="-73" strokeWidth="3.8" />
         <line
-          transform={'rotate(' + hours * 30 + ')'}
-          y1="4"
-          y2="-41"
-          stroke="#fff"
-          strokeWidth="7"
-        />
-        <line
-          transform={'rotate(' + min * 6 + ')'}
-          y1="5"
-          y2="-67"
-          stroke={accent}
-          strokeWidth="4.5"
-        />
-        <line
-          transform={'rotate(' + sec * 6 + ')'}
-          y1="12"
-          y2="-74"
-          stroke="#ffb78a"
-          strokeWidth="1.8"
+          transform={'rotate(' + seconds * 6 + ')'}
+          y1="16"
+          y2="-82"
+          stroke="var(--glow)"
+          strokeWidth="1.4"
         />
       </g>
-      <circle r="4" fill="#ffb78a" />
+      <circle r="4.3" fill="var(--glow)" />
+      <circle r="1.7" fill="var(--clock-bg)" />
     </svg>
   );
 }

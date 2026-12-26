@@ -10,6 +10,7 @@ const actions = new Set([
   'task.save',
   'task.toggle',
   'task.delete',
+  'task.deleteFuture',
   'task.reorder',
   'category.save',
   'category.delete',
@@ -32,10 +33,11 @@ contextBridge.exposeInMainWorld('focusAPI', {
   },
 });
 contextBridge.exposeInMainWorld('clockAPI', {
-  request: (action: string) => {
+  request: (action: string, size?: unknown) => {
     if (
       ![
         'clock.state',
+        'clock.resize',
         'clock.switchStyle',
         'clock.hide',
         'clock.showMain',
@@ -44,7 +46,11 @@ contextBridge.exposeInMainWorld('clockAPI', {
       ].includes(action)
     )
       return Promise.reject(Error('不支持的操作'));
-    return ipcRenderer.invoke('focus:request', action);
+    return ipcRenderer.invoke(
+      'focus:request',
+      action,
+      action === 'clock.resize' ? size : undefined,
+    );
   },
   subscribe: (callback: (value: unknown) => void) => {
     const handler = (_event: unknown, value: unknown) => callback(value);

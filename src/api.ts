@@ -9,6 +9,8 @@ export type Result = {
 };
 export type ClockResult = {
   timer: State['timer'];
+  accentColor?: string;
+  backgroundColor?: string;
   fontSize: number;
   clockStyle: State['settings']['clockStyle'];
   theme: State['settings']['theme'];
@@ -17,7 +19,7 @@ export type ClockResult = {
 declare global {
   interface Window {
     clockAPI: {
-      request: (action: string) => Promise<ClockResult>;
+      request: (action: string, size?: { width: number; height: number }) => Promise<ClockResult>;
       subscribe: (callback: (result: ClockResult) => void) => () => void;
     };
     focusAPI: {

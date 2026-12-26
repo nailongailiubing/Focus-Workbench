@@ -1,4 +1,5 @@
 import {
+  Repeat2,
   ArrowDown,
   ArrowUp,
   Check,
@@ -64,6 +65,12 @@ export function TaskList({
                 {t.title}
               </button>
               <div className="task-meta">
+                {t.daily && (
+                  <span className="daily-badge">
+                    <Repeat2 size={15} />
+                    每天
+                  </span>
+                )}
                 <span className="category-label">
                   <i style={{ background: cat?.color ?? '#8993a3' }} />
                   {cat?.name ?? '未分类'}

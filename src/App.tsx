@@ -1,3 +1,5 @@
+import { applyColors } from './theme';
+import { tasksOn } from '../core/repeat';
 import { useCallback, useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -56,7 +58,13 @@ const routes = [
     icon: SettingsIcon,
   },
 ];
-type Confirm = { title: string; text: string; action: () => Promise<boolean>; button?: string };
+type Confirm = {
+  title: string;
+  text: string;
+  action: () => Promise<boolean>;
+  button?: string;
+  future?: () => Promise<boolean>;
+};
 export default function App() {
   const [state, setState] = useState<State | null>(null),
     [page, setPage] = useState('today'),
@@ -123,7 +131,8 @@ export default function App() {
     state?.settings.theme === 'dark' || (state?.settings.theme === 'system' && systemDark);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  }, [dark]);
+    if (state) applyColors(state.settings, dark);
+  }, [dark, state?.settings.accentColor, state?.settings.backgroundColor, state?.settings.theme]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 3500);
@@ -183,10 +192,14 @@ export default function App() {
   }
   function delTask(t: Task) {
     setConfirm({
-      title: '删除这项任务？',
-      text: `「${t.title}」将从任务列表中移除。已有专注记录会保留。`,
+      title: t.daily ? '删除每日任务？' : '删除这项任务？',
+      future:
+        t.daily && t.planDate! >= localDate() ? () => act('task.deleteFuture', t.id) : undefined,
+      text: t.daily
+        ? `「${t.title}」· ${t.planDate}。已有专注记录会保留。`
+        : `「${t.title}」将从任务列表中移除。已有专注记录会保留。`,
       action: () => act('task.delete', t.id),
-      button: '删除任务',
+      button: t.daily ? '仅删除当天' : '删除任务',
     });
   }
   function delCategory(c: Category) {
@@ -218,7 +231,7 @@ export default function App() {
     );
   const route = routes.find((r) => r.id === page)!;
   const today = localDate(new Date(now)),
-    all = state.tasks.filter((t) => !t.deletedAt).sort((a, b) => a.order - b.order),
+    all = tasksOn(state, [today]).sort((a, b) => a.order - b.order),
     todayTasks = all.filter((t) => t.planDate === today),
     remaining = todayTasks.filter((t) => t.status !== 'done'),
     done = todayTasks.length - remaining.length,
@@ -608,6 +621,19 @@ export default function App() {
               >
                 取消
               </button>
+              {confirm.future && (
+                <button
+                  className="secondary"
+                  disabled={confirmBusy}
+                  onClick={async () => {
+                    setConfirmBusy(true);
+                    if (await confirm.future?.()) setConfirm(null);
+                    setConfirmBusy(false);
+                  }}
+                >
+                  删除当天及以后
+                </button>
+              )}
               <button
                 className="primary"
                 disabled={confirmBusy}

@@ -1,3 +1,4 @@
+import { tasksOn } from '../core/repeat';
 import {
   app,
   BrowserWindow,
@@ -40,10 +41,29 @@ const windowPreferences = {
   backgroundThrottling: false,
   webSecurity: true,
 };
-function clockSize() {
-  return engine.state.settings.clockStyle === 'dial'
-    ? { width: 224, height: 260 }
-    : { width: 222, height: 112 };
+type Style = State['settings']['clockStyle'];
+type Size = { width: number; height: number };
+let clockStyle: Style = 'digital';
+const sizes: Record<Style, Size> = {
+  dial: { width: 300, height: 300 },
+  digital: { width: 222, height: 112 },
+};
+const minimum: Record<Style, Size> = {
+  dial: { width: 172, height: 172 },
+  digital: { width: 156, height: 86 },
+};
+function fit(position: { x: number; y: number }, style: Style) {
+  const size = sizes[style],
+    min = minimum[style];
+  const { workArea: r } = screen.getDisplayNearestPoint(position);
+  const width = Math.max(min.width, Math.min(size.width, r.width)),
+    height = Math.max(min.height, Math.min(size.height, r.height));
+  return {
+    x: Math.max(r.x, Math.min(position.x, r.x + r.width - width)),
+    y: Math.max(r.y, Math.min(position.y, r.y + r.height - height)),
+    width,
+    height,
+  };
 }
 app.setAppUserModelId('com.focus.workbench');
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -143,6 +163,19 @@ else {
         if (typeof action !== 'string') throw Error('无效操作');
         if (fromClock) {
           if (action === 'clock.state') return clockResult();
+          if (action === 'clock.resize' && floating) {
+            const size = payload as Size;
+            if (!Number.isFinite(size?.width) || !Number.isFinite(size?.height))
+              throw Error('无效尺寸');
+            const rect = floating.getBounds(),
+              r = screen.getDisplayMatching(rect).workArea;
+            const min = minimum[clockStyle];
+            floating.setSize(
+              Math.max(min.width, Math.min(Math.round(size.width), r.width)),
+              Math.max(min.height, Math.min(Math.round(size.height), r.height)),
+            );
+            return clockResult();
+          }
           if (action === 'clock.switchStyle') {
             transact(() => {
               engine.state.settings.clockStyle =
@@ -240,29 +273,31 @@ else {
                     '状态',
                     '创建时间',
                     '计划日期',
+                    '任务类型',
+                    '重复至',
                     '截止日期',
                     '预计分钟',
                     '计时方式',
                     '实际分钟',
                     '完成时间',
                   ],
-                  ...s.tasks
-                    .filter((t) => !t.deletedAt)
-                    .map((t) => [
-                      t.id,
-                      t.title,
-                      t.notes,
-                      s.categories.find((c) => c.id === t.categoryId)?.name ?? '未分类',
-                      { low: '低', medium: '中', high: '高' }[t.priority],
-                      { todo: '待开始', doing: '进行中', done: '已完成' }[t.status],
-                      dt(t.createdAt),
-                      t.planDate,
-                      t.dueDate,
-                      t.estimateMinutes,
-                      t.autoPlan ? '自动安排（含休息）' : '手动循环',
-                      (actualMs(s, t.id) / 60000).toFixed(2),
-                      dt(t.completedAt),
-                    ]),
+                  ...tasksOn(s, [localDate()]).map((t) => [
+                    t.id,
+                    t.title,
+                    t.notes,
+                    s.categories.find((c) => c.id === t.categoryId)?.name ?? '未分类',
+                    { low: '低', medium: '中', high: '高' }[t.priority],
+                    { todo: '待开始', doing: '进行中', done: '已完成' }[t.status],
+                    dt(t.createdAt),
+                    t.planDate,
+                    t.daily ? '每天' : '一次性',
+                    t.repeatUntil ?? '',
+                    t.dueDate,
+                    t.estimateMinutes,
+                    t.autoPlan ? '自动安排（含休息）' : '手动循环',
+                    (actualMs(s, t.id) / 60000).toFixed(2),
+                    dt(t.completedAt),
+                  ]),
                 ]
               : [
                   [
@@ -363,22 +398,24 @@ function showMain() {
   win?.show();
   win?.focus();
 }
-function clockPosition(position: { x: number; y: number }) {
-  const { width: clockWidth, height: clockHeight } = clockSize();
-  const { workArea } = screen.getDisplayMatching({
-    ...position,
-    width: clockWidth,
-    height: clockHeight,
-  });
-  return {
-    x: Math.max(workArea.x, Math.min(position.x, workArea.x + workArea.width - clockWidth)),
-    y: Math.max(workArea.y, Math.min(position.y, workArea.y + workArea.height - clockHeight)),
-  };
+function rememberClock() {
+  if (!floating || floating.isDestroyed()) return;
+  const { x, y, width, height } = floating.getBounds();
+  sizes[clockStyle] = { width, height };
+  try {
+    atomicWrite(path.join(store.dir, 'floating-clock.json'), JSON.stringify({ x, y, sizes }));
+  } catch {
+    /* optional window preferences */
+  }
 }
 function keepClockOnScreen() {
   if (!floating) return;
-  const { x, y } = clockPosition(floating.getBounds());
-  floating.setBounds({ x, y, ...clockSize() });
+  rememberClock();
+  clockStyle = engine.state.settings.clockStyle;
+  const next = fit(floating.getBounds(), clockStyle);
+  floating.setMinimumSize(minimum[clockStyle].width, minimum[clockStyle].height);
+  floating.setBounds(next);
+  rememberClock();
 }
 function showClock() {
   if (!win || quitting) return;
@@ -386,48 +423,52 @@ function showClock() {
     if (!floating.isVisible()) floating.showInactive();
     return;
   }
-  const { width: clockWidth, height: clockHeight } = clockSize();
-  const file = path.join(store.dir, 'floating-clock.json');
-  const { workArea } = screen.getDisplayMatching(win.getBounds());
-  let position = {
-    x: workArea.x + workArea.width - clockWidth - 20,
-    y: workArea.y + 20,
-  };
+  clockStyle = engine.state.settings.clockStyle;
+  const { workArea: r } = screen.getDisplayMatching(win.getBounds());
+  let position = { x: r.x + r.width - sizes[clockStyle].width - 20, y: r.y + 20 };
   try {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (Number.isSafeInteger(saved?.x) && Number.isSafeInteger(saved?.y))
-      position = { x: saved.x, y: saved.y };
+    const saved = JSON.parse(fs.readFileSync(path.join(store.dir, 'floating-clock.json'), 'utf8'));
+    const valid = (v: number) => Number.isSafeInteger(v) && Math.abs(v) < 100000;
+    if (valid(saved?.x) && valid(saved?.y)) position = { x: saved.x, y: saved.y };
+    for (const style of ['dial', 'digital'] as const) {
+      const size = saved?.sizes?.[style];
+      if (valid(size?.width) && valid(size?.height))
+        sizes[style] = { width: size.width, height: size.height };
+    }
   } catch {
-    // Missing or invalid preferences fall back to the upper right corner.
+    /* defaults include compatibility with v1.4 */
   }
   const clock = new BrowserWindow({
-    ...clockPosition(position),
-    width: clockWidth,
-    height: clockHeight,
+    ...fit(position, clockStyle),
+    minWidth: minimum[clockStyle].width,
+    minHeight: minimum[clockStyle].height,
     title: 'Focus 悬浮时钟',
     frame: false,
-    resizable: false,
+    resizable: true,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
-    backgroundColor: '#1d334e',
+    backgroundColor: '#101115',
     webPreferences: windowPreferences,
   });
   floating = clock;
   protectWindow(clock);
   clock.once('ready-to-show', () => clock.showInactive());
-  clock.on('moved', () => {
-    const { x, y } = clock.getBounds();
-    try {
-      atomicWrite(file, JSON.stringify({ x, y }));
-    } catch {
-      // Placement is optional and must not interrupt the focus timer.
-    }
+  let saveHandle: ReturnType<typeof setTimeout>;
+  const saveSoon = () => {
+    clearTimeout(saveHandle);
+    saveHandle = setTimeout(rememberClock, 180);
+  };
+  clock.on('move', saveSoon);
+  clock.on('resize', saveSoon);
+  clock.on('close', rememberClock);
+  clock.on('closed', () => {
+    clearTimeout(saveHandle);
+    floating = null;
   });
-  clock.on('closed', () => (floating = null));
   void clock.loadURL(rendererUrl + '#clock').catch(() => {
     if (!clock.isDestroyed()) clock.destroy();
   });
@@ -436,6 +477,8 @@ function clockResult() {
   return {
     timer: engine.state.timer,
     theme: engine.state.settings.theme,
+    accentColor: engine.state.settings.accentColor,
+    backgroundColor: engine.state.settings.backgroundColor,
     fontSize: engine.state.settings.fontSize,
     clockStyle: engine.state.settings.clockStyle,
   };
@@ -450,7 +493,7 @@ function result(message?: string) {
   return { ok: true, state: engine.state, banner, dataPath: store.dir, message };
 }
 function broadcast() {
-  if (floating && floating.getBounds().height !== clockSize().height) keepClockOnScreen();
+  if (floating && clockStyle !== engine.state.settings.clockStyle) keepClockOnScreen();
   win?.webContents.send('focus:state', result());
   floating?.webContents.send('focus:clock', clockResult());
 }

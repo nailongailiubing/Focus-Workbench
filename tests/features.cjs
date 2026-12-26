@@ -1,0 +1,152 @@
+const { _electron: electron } = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'),
+  path = require('node:path');
+const root = path.resolve('test-results'),
+  profile = path.join(root, 'features-profile');
+fs.mkdirSync(root, { recursive: true });
+fs.rmSync(profile, { recursive: true, force: true });
+let app, page, clock;
+const errors = [];
+const shot = async (w, name) => {
+  if (w === clock) await w.mouse.move(-30, -30);
+  await w.waitForTimeout(350);
+  await w.screenshot({ path: path.join(root, 'v15-' + name + '.png') });
+};
+const click = async (w, name) =>
+  w.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
+const nav = async (name) => page.locator('nav').getByRole('button', { name }).click();
+const state = async () => page.evaluate(async () => (await window.focusAPI.request('state')).state);
+const size = async (width, height) => {
+  const value = await app.evaluate(
+    ({ BrowserWindow }, [w, h]) => {
+      const win = BrowserWindow.getAllWindows().find((w) =>
+        w.webContents.getURL().endsWith('#clock'),
+      );
+      win.setBounds({ x: 100, y: 100, width: w, height: h });
+      return win.isResizable();
+    },
+    [width, height],
+  );
+  assert.ok(value);
+  await clock.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
+};
+async function launch() {
+  app = await electron.launch({
+    args: process.env.FOCUS_LINUX_TEST_HARNESS
+      ? ['--no-sandbox', '--disable-gpu', 'tests/headless-entry.cjs']
+      : ['.'],
+    env: { ...process.env, FOCUS_DATA_DIR: profile, TZ: 'Asia/Shanghai' },
+  });
+  page = await app.firstWindow();
+  page.setDefaultTimeout(7500);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.locator('.today-layout').waitFor();
+}
+async function open() {
+  const pending = app.waitForEvent('window');
+  await click(page, '悬浮时钟');
+  clock = await pending;
+  clock.setDefaultTimeout(6500);
+  clock.on('pageerror', (e) => errors.push(e.message));
+  await clock.locator('.floating-clock').waitFor();
+  await clock.mouse.move(1, 1);
+}
+(async () => {
+  await launch();
+  await nav('日历计划');
+  await page.locator('.calendar-selection .primary').click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('任务名称', { exact: true }).fill('英语听力训练');
+  await click(dlg, '长期 · 每天');
+  await dlg.getByLabel('总时间（含休息，分钟）', { exact: true }).fill('35');
+  await shot(page, 'new');
+  await click(dlg, '保存任务');
+  await click(page, '明天');
+  const details = page.locator('.calendar-details');
+  await details.getByText('英语听力训练', { exact: true }).waitFor();
+  await click(page, '今天');
+  await click(details, '完成 英语听力训练');
+  await click(page, '明天');
+  await details.getByRole('button', { name: '完成 英语听力训练', exact: true }).waitFor();
+  await shot(page, 'calendar');
+  await click(details, '删除 英语听力训练');
+  await click(page, '仅删除当天');
+  await details.locator('.empty').waitFor();
+  await click(page, '今天');
+  await click(details, '重新打开 英语听力训练');
+  console.log('PASS daily calendar, completion and single-date deletion');
+  await nav('设置');
+  await page.getByLabel('悬浮时钟样式').selectOption('dial');
+  await click(page, '保存设置');
+  await open();
+  await clock.locator('svg.analog').waitFor();
+  await shot(clock, 'idle');
+  await nav('今日工作台');
+  await click(page, '专注 英语听力训练');
+  await clock.getByLabel('本轮总时长').waitFor();
+  await clock.mouse.move(1, 1);
+  await shot(clock, 'focus');
+  assert.match(await clock.locator('.total').textContent(), /35 分钟/);
+  assert.match(await clock.locator('.finish').textContent(), /\d\d:\d\d/);
+  await click(clock, '暂停计时');
+  await clock.getByText('已暂停').waitFor();
+  await click(clock, '继续计时');
+  await size(280, 280);
+  await clock.mouse.move(265, 265);
+  await clock.mouse.down();
+  await clock.mouse.move(241, 245);
+  await clock.mouse.up();
+  await clock.waitForFunction(() => innerWidth < 280 && innerHeight < 280);
+  await size(178, 178);
+  await shot(clock, 'small');
+  await size(450, 455);
+  await shot(clock, 'large');
+  await click(clock, '切换为纯数字');
+  await clock.locator('.digits').waitFor();
+  await size(320, 140);
+  await shot(clock, 'digital');
+  await click(clock, '切换为指针表盘');
+  await clock.waitForFunction(() => innerWidth === 450);
+  console.log('PASS analog, countdown, pause and separate window sizes');
+  await click(clock, '关闭悬浮时钟');
+  await nav('设置');
+  await click(page, '主题色 #258273');
+  await click(page, '背景色 #edf6f2');
+  await shot(page, 'settings');
+  await click(page, '保存设置');
+  await nav('今日工作台');
+  await shot(page, 'home');
+  await app.close();
+  await launch();
+  let s = await state();
+  assert.equal(s.settings.accentColor, '#258273');
+  assert.equal(s.settings.backgroundColor, '#edf6f2');
+  assert.equal(s.timer.status, 'paused');
+  await open();
+  await clock.waitForFunction(() => innerWidth === 450);
+  await click(clock, '继续计时');
+  await shot(clock, 'color');
+  await click(clock, '切换为纯数字');
+  await clock.waitForFunction(() => innerWidth === 320);
+  await click(clock, '关闭悬浮时钟');
+  await nav('日历计划');
+  await click(page, '明天');
+  await page.locator('.calendar-details .empty').waitFor();
+  await page.locator('.calendar-day.chosen').waitFor();
+  await click(page, '下一周期');
+  await click(page.locator('.calendar-details'), '删除 英语听力训练');
+  await click(page, '删除当天及以后');
+  await page.locator('.calendar-details .empty').waitFor();
+  assert.ok((await state()).tasks[0].repeatUntil);
+  assert.deepEqual(errors, []);
+  console.log('PASS restart, colors, saved sizes and stopping series');
+})()
+  .catch(async (e) => {
+    console.error(e);
+    if (page) await shot(page, 'failure').catch(() => {});
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    if (app) await app.close().catch(() => {});
+  });
