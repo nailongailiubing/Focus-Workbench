@@ -70,10 +70,7 @@ export function CalendarPage({
             <ChevronRight size={18} />
           </button>
           <button className="secondary" onClick={() => onSelect(today)}>
-            今天
-          </button>
-          <button className="secondary" onClick={() => onSelect(tomorrow)}>
-            明天
+            回到今天
           </button>
         </div>
         <div className="segmented">
