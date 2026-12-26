@@ -134,7 +134,7 @@ else {
       tray.setContextMenu(
         Menu.buildFromTemplate([
           { label: '打开 Focus 工作台', click: showMain },
-          { label: '显示悬浮时钟', click: showClock },
+          { label: '显示 / 隐藏悬浮时钟', click: toggleClock },
           {
             label: '暂停计时',
             click: () => {
@@ -169,9 +169,11 @@ else {
           if (action === 'clock.resize' && floating) {
             const move = payload as Resize;
             if (
-              !edges.includes(move?.edge) ||
+              (move?.edge !== 'move' && !edges.includes(move?.edge)) ||
               !Number.isFinite(move.dx) ||
-              !Number.isFinite(move.dy)
+              !Number.isFinite(move.dy) ||
+              Math.abs(move.dx) > 100000 ||
+              Math.abs(move.dy) > 100000
             )
               throw Error('无效缩放');
             if (move.begin) {
@@ -185,6 +187,13 @@ else {
             if (resizeAnchor && resizeAnchor.style === clockStyle) {
               const next = resizeClock(resizeAnchor, move);
               const old = floating.getBounds();
+              if (move.edge === 'move') {
+                const r = screen.getDisplayMatching(next).workArea;
+                const x = Math.max(r.x, Math.min(next.x, r.x + r.width - next.width));
+                const y = Math.max(r.y, Math.min(next.y, r.y + r.height - next.height));
+                if (old.x !== x || old.y !== y) floating.setPosition(x, y);
+                return clockResult();
+              }
               if (
                 next.width !== old.width ||
                 next.height !== old.height ||
@@ -196,14 +205,11 @@ else {
             return clockResult();
           }
           if (action === 'clock.switchStyle') {
-            transact(() => {
-              engine.state.settings.clockStyle =
-                engine.state.settings.clockStyle === 'digital' ? 'dial' : 'digital';
-            });
+            switchClock();
+          } else if (action === 'clock.larger' || action === 'clock.smaller') {
+            zoomClock(action === 'clock.larger' ? 1 : -1);
           } else if (action === 'clock.hide') {
-            // Let the IPC response finish before tearing down the sender.
-            const clock = floating;
-            setImmediate(() => clock?.close());
+            hideClock();
           } else if (action === 'clock.showMain') showMain();
           else if (action === 'timer.pause' || action === 'timer.resume') {
             let effects: Effect[] = [];
@@ -214,6 +220,10 @@ else {
             notify(effects);
           } else throw Error('悬浮时钟不支持此操作');
           return clockResult();
+        }
+        if (action === 'clock.toggle') {
+          toggleClock();
+          return result();
         }
         if (action === 'clock.open') {
           showClock();
@@ -305,7 +315,7 @@ else {
                     t.title,
                     t.notes,
                     s.categories.find((c) => c.id === t.categoryId)?.name ?? '未分类',
-                    { low: '低', medium: '中', high: '高' }[t.priority],
+                    t.priority ? { low: '低', medium: '中', high: '高' }[t.priority] : '',
                     { todo: '待开始', doing: '进行中', done: '已完成' }[t.status],
                     dt(t.createdAt),
                     t.planDate,
@@ -355,6 +365,7 @@ else {
         if (fromClock) return { ...clockResult(), error: message };
         return {
           ok: false,
+          clockOpen: !!floating,
           error: message,
           state: engine.state,
           banner,
@@ -437,6 +448,55 @@ function keepClockOnScreen() {
   floating.setBounds(next);
   rememberClock();
 }
+function switchClock() {
+  transact(() => {
+    engine.state.settings.clockStyle =
+      engine.state.settings.clockStyle === 'digital' ? 'dial' : 'digital';
+  });
+}
+
+function hideClock() {
+  const clock = floating;
+  if (!clock) return;
+  rememberClock();
+  clock.hide();
+  // Let the sender finish its current IPC call. Hiding never ends a timer.
+  setImmediate(() => {
+    if (!clock.isDestroyed()) clock.close();
+  });
+}
+function toggleClock() {
+  if (floating) hideClock();
+  else showClock();
+}
+function zoomClock(step: -1 | 0 | 1) {
+  if (!floating) return;
+  resizeAnchor = undefined;
+  const b = floating.getBounds();
+  const width = step === 0 ? original[clockStyle].width : b.width * Math.pow(1.15, step);
+  const next = fit(b, clockStyle, width);
+  floating.setBounds(next);
+}
+function clockMenu(clock: BrowserWindow) {
+  Menu.buildFromTemplate([
+    {
+      label: clockStyle === 'digital' ? '切换为指针表盘' : '切换为纯数字',
+      click: () => {
+        try {
+          switchClock();
+        } catch (e) {
+          dialog.showErrorBox('切换失败', String(e));
+        }
+      },
+    },
+    { label: '放大', click: () => zoomClock(1) },
+    { label: '缩小', click: () => zoomClock(-1) },
+    { label: '恢复默认大小', click: () => zoomClock(0) },
+    { type: 'separator' },
+    { label: '打开工作台', click: showMain },
+    { label: '隐藏悬浮时钟', click: hideClock },
+  ]).popup({ window: clock });
+}
 function showClock() {
   if (!win || quitting) return;
   if (floating) {
@@ -463,8 +523,9 @@ function showClock() {
 
     title: 'Focus 悬浮时钟',
     frame: false,
-    // Native Windows resizing and JS setBounds must not both own a drag.
-    resizable: false,
+    // Permit programmatic resizing on Windows without native resize borders.
+    resizable: true,
+    thickFrame: false,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
@@ -477,6 +538,10 @@ function showClock() {
   floating = clock;
   protectWindow(clock);
   clock.once('ready-to-show', () => clock.showInactive());
+  clock.webContents.on('context-menu', () => clockMenu(clock));
+  clock.on('show', () => win?.webContents.send('focus:state', result()));
+  // Only the fixed-ratio handles set bounds; never resize inside WM_SIZING.
+  clock.on('will-resize', (e) => e.preventDefault());
   let saveHandle: ReturnType<typeof setTimeout>;
   const saveSoon = () => {
     clearTimeout(saveHandle);
@@ -489,6 +554,7 @@ function showClock() {
     clearTimeout(saveHandle);
     resizeAnchor = undefined;
     floating = null;
+    if (!quitting) win?.webContents.send('focus:state', result());
   });
   void clock.loadURL(rendererUrl + '#clock').catch(() => {
     if (!clock.isDestroyed()) clock.destroy();
@@ -510,7 +576,14 @@ function guardPath(file: string) {
     throw Error('请选择数据目录以外的备份/导出文件，不能覆盖运行数据');
 }
 function result(message?: string) {
-  return { ok: true, state: engine.state, banner, dataPath: store.dir, message };
+  return {
+    ok: true,
+    clockOpen: !!floating,
+    state: engine.state,
+    banner,
+    dataPath: store.dir,
+    message,
+  };
 }
 function broadcast() {
   if (floating && clockStyle !== engine.state.settings.clockStyle) keepClockOnScreen();

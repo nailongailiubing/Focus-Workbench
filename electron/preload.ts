@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 const actions = new Set([
   'state',
   'clock.open',
+  'clock.toggle',
   'banner.dismiss',
   'data.open',
   'backup',
@@ -12,6 +13,7 @@ const actions = new Set([
   'task.delete',
   'task.deleteFuture',
   'task.reorder',
+  'tasks.sort',
   'category.save',
   'category.delete',
   'settings.save',
@@ -38,6 +40,8 @@ contextBridge.exposeInMainWorld('clockAPI', {
       ![
         'clock.state',
         'clock.resize',
+        'clock.larger',
+        'clock.smaller',
         'clock.switchStyle',
         'clock.hide',
         'clock.showMain',
