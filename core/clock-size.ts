@@ -16,11 +16,12 @@ export function scaleClock(style: Style, requestedWidth: number, area: Size) {
 export type Rect = Size & { x: number; y: number };
 export const edges = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
 export type Edge = (typeof edges)[number];
-export type Resize = { edge: Edge; dx: number; dy: number; begin?: boolean };
+export type Resize = { edge: Edge | 'move'; dx: number; dy: number; begin?: boolean };
 export type Anchor = { style: Style; bounds: Rect; area: Rect };
 
 // Work in screen DIPs. Never feed rounded window bounds into the next sample.
 export function resizeClock({ style, bounds: b, area: a }: Anchor, { edge, dx, dy }: Resize): Rect {
+  if (edge === 'move') return { ...b, x: Math.round(b.x + dx), y: Math.round(b.y + dy) };
   const sx = edge.includes('w') ? -1 : edge.includes('e') ? 1 : 0;
   const sy = edge.includes('n') ? -1 : edge.includes('s') ? 1 : 0;
   const k = original[style].height / original[style].width;
