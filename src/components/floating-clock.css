@@ -38,7 +38,8 @@
   box-shadow: 0 3px 14px #0002;
   -webkit-app-region: no-drag;
 }
-.floating-clock:is(:hover, :has(:focus-visible)) :is(header, .floating-detail, .clock-grip),
+.floating-clock:is(:hover, .resizing, :has(:focus-visible))
+  :is(header, .floating-detail, .clock-grip),
 .floating-clock .failed {
   opacity: 1;
 }
@@ -98,13 +99,6 @@
   width: 100%;
   height: 100%;
 }
-.digits strong {
-  font-size: min(30vw, 57vh);
-  font-weight: 500;
-}
-.digits .wide-time strong {
-  font-size: min(24vw, 55vh);
-}
 .finish,
 .total {
   position: absolute;
@@ -143,13 +137,6 @@
 .floating-detail.failed {
   background: #9c3131;
   color: white;
-}
-.digits:is(:hover, :has(:focus-visible)) strong {
-  font-size: min(23vw, 38vh);
-  transform: translateY(4px);
-}
-.digits:is(:hover, :has(:focus-visible)) .wide-time strong {
-  font-size: min(20vw, 36vh);
 }
 @media (max-height: 115px) {
   .digits header {
@@ -191,10 +178,10 @@
   margin-right: auto;
   background: color-mix(in srgb, var(--ink) 10%, transparent);
 }
-.floating-clock:is(:hover, :has(:focus-visible)) header button {
+.floating-clock:is(:hover, .resizing, :has(:focus-visible)) header button {
   opacity: 1;
 }
-.floating-clock:is(:hover, :has(:focus-visible)) header {
+.floating-clock:is(:hover, .resizing, :has(:focus-visible)) header {
   background: color-mix(in srgb, var(--clock-bg) 92%, var(--ink) 8%);
 }
 .dial .countdown,
@@ -207,11 +194,12 @@
   height: 100%;
 }
 .digits strong {
-  font-size: min(28vw, 47vh);
+  font-weight: 500;
+  font-size: min(26vw, 43vh);
   transform: translateY(6px);
 }
 .digits .wide-time strong {
-  font-size: min(24vw, 46vh);
+  font-size: min(23vw, 42vh);
 }
 @media (max-width: 200px) {
   .floating-clock header {
@@ -221,4 +209,49 @@
   .floating-clock header button:first-child {
     padding: 0 6px;
   }
+}
+
+.clock-edge {
+  position: absolute;
+  z-index: 5;
+  -webkit-app-region: no-drag;
+  touch-action: none;
+}
+.clock-edge:is([data-edge='n'], [data-edge='s']) {
+  height: 6px;
+  left: 14px;
+  right: 14px;
+  cursor: ns-resize;
+}
+.clock-edge:is([data-edge='e'], [data-edge='w']) {
+  width: 6px;
+  top: 14px;
+  bottom: 14px;
+  cursor: ew-resize;
+}
+.clock-edge:is([data-edge='nw'], [data-edge='ne'], [data-edge='sw']) {
+  height: 13px;
+  width: 13px;
+  cursor: nesw-resize;
+}
+.clock-edge[data-edge='nw'] {
+  cursor: nwse-resize;
+}
+.clock-edge[data-edge^='n'] {
+  top: 0;
+}
+.clock-edge[data-edge^='s'] {
+  bottom: 0;
+}
+.clock-edge[data-edge$='w'] {
+  left: 0;
+}
+.clock-edge[data-edge$='e'] {
+  right: 0;
+}
+.clock-edge.clock-grip {
+  padding: 4px;
+}
+.floating-clock.resizing * {
+  transition: none;
 }

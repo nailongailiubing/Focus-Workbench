@@ -1,4 +1,13 @@
-import { original, scaleClock, dragWidth, type Style, type Size } from '../core/clock-size';
+import {
+  original,
+  scaleClock,
+  edges,
+  resizeClock,
+  type Anchor,
+  type Resize,
+  type Style,
+  type Size,
+} from '../core/clock-size';
 import { tasksOn } from '../core/repeat';
 import {
   app,
@@ -42,6 +51,7 @@ const windowPreferences = {
   backgroundThrottling: false,
   webSecurity: true,
 };
+let resizeAnchor: Anchor | undefined;
 let clockStyle: Style = 'digital';
 const sizes: Record<Style, Size> = { ...original };
 function fit(
@@ -157,11 +167,32 @@ else {
         if (fromClock) {
           if (action === 'clock.state') return clockResult();
           if (action === 'clock.resize' && floating) {
-            const size = payload as Size;
-            if (!Number.isFinite(size?.width) || !Number.isFinite(size?.height))
-              throw Error('无效尺寸');
-            const rect = floating.getBounds();
-            floating.setBounds(fit(rect, clockStyle, dragWidth(clockStyle, size, rect)));
+            const move = payload as Resize;
+            if (
+              !edges.includes(move?.edge) ||
+              !Number.isFinite(move.dx) ||
+              !Number.isFinite(move.dy)
+            )
+              throw Error('无效缩放');
+            if (move.begin) {
+              const bounds = floating.getBounds();
+              resizeAnchor = {
+                style: clockStyle,
+                bounds,
+                area: screen.getDisplayMatching(bounds).workArea,
+              };
+            }
+            if (resizeAnchor && resizeAnchor.style === clockStyle) {
+              const next = resizeClock(resizeAnchor, move);
+              const old = floating.getBounds();
+              if (
+                next.width !== old.width ||
+                next.height !== old.height ||
+                next.x !== old.x ||
+                next.y !== old.y
+              )
+                floating.setBounds(next);
+            }
             return clockResult();
           }
           if (action === 'clock.switchStyle') {
@@ -398,6 +429,7 @@ function rememberClock() {
 }
 function keepClockOnScreen() {
   if (!floating) return;
+  resizeAnchor = undefined;
   rememberClock();
   clockStyle = engine.state.settings.clockStyle;
   const next = fit(floating.getBounds(), clockStyle);
@@ -431,7 +463,8 @@ function showClock() {
 
     title: 'Focus 悬浮时钟',
     frame: false,
-    resizable: true,
+    // Native Windows resizing and JS setBounds must not both own a drag.
+    resizable: false,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
@@ -449,20 +482,12 @@ function showClock() {
     clearTimeout(saveHandle);
     saveHandle = setTimeout(rememberClock, 180);
   };
-  clock.on('will-resize', (event, rect, details) => {
-    event.preventDefault();
-    const old = clock.getBounds(),
-      area = screen.getDisplayMatching(old).workArea;
-    const { width, height } = scaleClock(clockStyle, dragWidth(clockStyle, rect, old), area);
-    const x = details.edge.includes('left') ? old.x + old.width - width : old.x;
-    const y = details.edge.includes('top') ? old.y + old.height - height : old.y;
-    clock.setBounds(fit({ x, y }, clockStyle, width));
-  });
   clock.on('move', saveSoon);
   clock.on('resize', saveSoon);
   clock.on('close', rememberClock);
   clock.on('closed', () => {
     clearTimeout(saveHandle);
+    resizeAnchor = undefined;
     floating = null;
   });
   void clock.loadURL(rendererUrl + '#clock').catch(() => {
@@ -490,6 +515,9 @@ function result(message?: string) {
 function broadcast() {
   if (floating && clockStyle !== engine.state.settings.clockStyle) keepClockOnScreen();
   win?.webContents.send('focus:state', result());
+  const bg = engine.state.settings.clockBackground ?? '#101115';
+  if (floating && floating.getBackgroundColor().toLowerCase() !== bg.toLowerCase())
+    floating.setBackgroundColor(bg);
   floating?.webContents.send('focus:clock', clockResult());
 }
 function persist() {

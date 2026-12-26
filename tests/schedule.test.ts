@@ -5,7 +5,7 @@ import { initialState, type TaskInput, type Schedule } from '../core/model';
 import { tasksOn, firstPlanned } from '../core/repeat';
 import { summary, dayBounds } from '../core/stats';
 import { parseState } from '../core/store';
-import { original, scaleClock, dragWidth } from '../core/clock-size';
+import { original, scaleClock, resizeClock, edges } from '../core/clock-size';
 const mon = '2027-01-04',
   tue = '2027-01-05',
   wed = '2027-01-06',
@@ -99,8 +99,38 @@ test('两种窗口按原始比例缩放，横拖、竖拖和屏幕边界均生�
       assert.ok(out.width <= area.width && out.height <= area.height);
       assert.ok(Math.abs(out.height - (out.width * size.height) / size.width) <= 0.5);
     }
-    assert.equal(dragWidth(style, { ...size, height: size.height * 2 }, size), size.width * 2);
-    assert.equal(dragWidth(style, { ...size, width: size.width * 2 }, size), size.width * 2);
+    const bounds = { x: 500, y: 200, ...size };
+    const anchor = { style, bounds, area: { x: 0, y: 0, ...area } };
+    assert.equal(resizeClock(anchor, { edge: 's', dx: 0, dy: size.height }).width, size.width * 2);
+    assert.equal(resizeClock(anchor, { edge: 'e', dx: size.width, dy: 0 }).width, size.width * 2);
+    for (const edge of edges) {
+      let width = 0;
+      for (let i = -120; i < 720; i++) {
+        const r = resizeClock(anchor, {
+          edge,
+          dx: edge.includes('w') ? -i : i,
+          dy: edge.includes('n') ? -i : i,
+        });
+        assert.ok(
+          r.width >= width &&
+            r.x >= 0 &&
+            r.y >= 0 &&
+            r.x + r.width <= area.width &&
+            r.y + r.height <= area.height,
+        );
+        assert.ok(Math.abs(r.height - (r.width * size.height) / size.width) <= 0.5);
+        assert.equal(
+          r.x + (edge.includes('w') ? r.width : 0),
+          bounds.x + (edge.includes('w') ? bounds.width : 0),
+        );
+        assert.equal(
+          r.y + (edge.includes('n') ? r.height : 0),
+          bounds.y + (edge.includes('n') ? bounds.height : 0),
+        );
+        width = r.width;
+      }
+      assert.deepEqual(resizeClock(anchor, { edge, dx: 0, dy: 0 }), bounds);
+    }
   }
 });
 

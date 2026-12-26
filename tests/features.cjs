@@ -11,7 +11,7 @@ const errors = [];
 const shot = async (w, name) => {
   if (w === clock) await w.mouse.move(-30, -30);
   await w.waitForTimeout(350);
-  await w.screenshot({ path: path.join(root, 'v16-' + name + '.png') });
+  await w.screenshot({ path: path.join(root, 'v17-' + name + '.png') });
 };
 const click = async (w, name) =>
   w.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
@@ -19,11 +19,24 @@ const nav = async (name) => page.locator('nav').getByRole('button', { name }).cl
 const state = async () => page.evaluate(async () => (await window.focusAPI.request('state')).state);
 const size = async (width, height) => {
   await clock.evaluate(
-    async ([width, height]) => window.clockAPI.request('clock.resize', { width, height }),
-    [width, height],
+    async (width) =>
+      window.clockAPI.request('clock.resize', {
+        begin: true,
+        edge: 'w',
+        dx: innerWidth - width,
+        dy: 0,
+      }),
+    width,
   );
   await clock.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]);
 };
+async function closeClock() {
+  const closed = clock.waitForEvent('close');
+  await click(clock, '关闭悬浮时钟').catch((e) => {
+    if (!clock.isClosed() || !e.message.includes('closed')) throw e;
+  });
+  await closed;
+}
 async function launch() {
   app = await electron.launch({
     args: process.env.FOCUS_LINUX_TEST_HARNESS
@@ -51,6 +64,7 @@ async function open() {
   await page.locator('.calendar-selection .primary').click();
   const dlg = page.getByRole('dialog');
   await dlg.getByLabel('任务名称', { exact: true }).fill('英语听力训练');
+  await shot(page, 'once');
   await click(dlg, '长期任务');
   await dlg.getByLabel('总时间（含休息，分钟）', { exact: true }).fill('35');
   await click(dlg, '工作日');
@@ -59,6 +73,14 @@ async function open() {
   const day = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][date.getDay()];
   await dlg.getByLabel(day + '时长', { exact: true }).fill('65');
   await click(dlg, '指定日期与时长');
+  const iso = (d) =>
+    [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, '0'),
+      String(d.getDate()).padStart(2, '0'),
+    ].join('-');
+  await click(dlg, iso(date));
+  await click(dlg, '分日时长');
   await dlg.getByLabel('指定日期 1 时长', { exact: true }).fill('35');
   await dlg.getByLabel('总时间（含休息，分钟）', { exact: true }).fill('45');
   await shot(page, 'new');
@@ -84,6 +106,33 @@ async function open() {
   await click(page, '今天');
   await click(details, '重新打开 英语听力训练');
   console.log('PASS daily calendar, completion and single-date deletion');
+  await page.locator('.calendar-selection .primary').click();
+  await dlg.getByLabel('任务名称', { exact: true }).fill('精读论文');
+  await click(dlg, '长期任务');
+  await click(dlg, '仅指定日期');
+  assert.ok(await dlg.getByRole('button', { name: '保存任务' }).isDisabled());
+  await click(dlg, iso(date));
+  await click(dlg, '下个月');
+  const future = (i) => iso(new Date(date.getFullYear(), date.getMonth() + 1, i));
+  for (const n of [2, 5, 7, 10, 13, 10]) await click(dlg, future(n));
+  await shot(page, 'multi');
+  await click(dlg, '上个月');
+  assert.equal(
+    await dlg.getByRole('button', { name: iso(date) }).getAttribute('aria-pressed'),
+    'true',
+  );
+  await click(dlg, iso(date));
+  await click(dlg, '分日时长');
+  await dlg.getByLabel('指定日期 2 时长', { exact: true }).fill('90');
+  await click(dlg, '保存任务');
+  await dlg.waitFor({ state: 'hidden' });
+  const special = (await state()).tasks.find((t) => t.title === '精读论文');
+  assert.deepEqual(
+    special.schedule.dates,
+    [2, 5, 7, 13].map((n) => ({ day: future(n), minutes: n === 5 ? 90 : null })),
+  );
+  assert.ok(special.schedule.week.every((n) => n === 0));
+  console.log('PASS month navigation, multiple selection, deselection & overrides');
   await nav('设置');
   await page.getByLabel('悬浮时钟样式').selectOption('dial');
   await click(page, '保存设置');
@@ -104,9 +153,36 @@ async function open() {
   await size(280, 325);
   await clock.mouse.move(265, 310);
   await clock.mouse.down();
-  await clock.mouse.move(241, 310, { steps: 8 });
+  await clock.mouse.move(241, 282, { steps: 8 });
   await clock.mouse.up();
   await clock.waitForFunction(() => innerWidth === 256 && innerHeight === 297);
+  // Reproduce the video's top-left gesture, including direction reversals.
+  await clock.mouse.move(4, 4);
+  await clock.mouse.down();
+  const base = await clock.evaluate(() => [screenX + innerWidth, screenY + innerHeight]);
+  const samples = [];
+  for (const step of [5, 6, 8, 10, 8, -8, -10, -8, -6, -5]) {
+    const prev = await clock.evaluate(() => innerWidth);
+    await clock.mouse.move(4 + step, 4 + (step * 260) / 224);
+    await clock.waitForFunction((w) => innerWidth !== w, prev, { timeout: 2200 });
+    const [x, y, w, h] = await clock.evaluate(() => [
+      screenX + innerWidth,
+      screenY + innerHeight,
+      innerWidth,
+      innerHeight,
+    ]);
+    assert.deepEqual([x, y], base);
+    assert.ok(Math.abs(h - (w * 260) / 224) <= 0.51);
+    assert.ok(Math.abs(prev - w - step) <= 1);
+    samples.push(w);
+  }
+  await clock.mouse.move(4, 4);
+  await clock.mouse.up();
+  // Let the pointer-up sample flush before bypassing the renderer with
+  // a separate synthetic IPC gesture for the small-window snapshot.
+  await clock.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await clock.waitForFunction(()=>innerWidth===256);
+  console.log('PASS fixed bottom-right corner while dragging top-left:', samples.join(', '));
   await size(178, 207);
   await shot(clock, 'small');
   await size(448, 520);
@@ -119,7 +195,7 @@ async function open() {
   await click(clock, '切换为指针表盘');
   await clock.waitForFunction(() => innerWidth === 448 && innerHeight === 520);
   console.log('PASS analog, countdown, pause and separate window sizes');
-  await click(clock, '关闭悬浮时钟');
+  await closeClock();
   await nav('设置');
   assert.equal(await page.getByText('主题色').count(), 0);
   await click(page, '时钟背景 #edf6f2');
@@ -143,7 +219,7 @@ async function open() {
   );
   await click(clock, '切换为纯数字');
   await clock.waitForFunction(() => innerWidth === 333 && innerHeight === 168);
-  await click(clock, '关闭悬浮时钟');
+  await closeClock();
   await nav('日历计划');
   await click(page, '明天');
   await page.locator('.calendar-details .empty').waitFor();

@@ -2,12 +2,12 @@ import { useEffect, useState, useRef } from 'react';
 import { Bell, Grip, ArrowUpRight, Pause, Play, X, Clock3, Binary } from 'lucide-react';
 import { localDate, elapsed } from '../../core/model';
 import type { ClockResult } from '../api';
-import { dragWidth, original } from '../../core/clock-size';
+import { edges, type Edge, type Resize } from '../../core/clock-size';
 import { readable } from '../theme';
 import './floating-clock.css';
 
 export function FloatingClock() {
-  const drag = useRef({ x: 0, y: 0, width: 0, height: 0 });
+  const [resizing, setResizing] = useState(false);
   const [state, setState] = useState<ClockResult>();
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
@@ -43,6 +43,7 @@ export function FloatingClock() {
   useEffect(() => {
     document.documentElement.style.fontSize = (state?.fontSize ?? 16) + 'px';
   }, [state?.fontSize]);
+  const grip = useClockResize(setResizing, () => setError('缩放失败'));
   const timer = state?.timer;
   const running = timer?.status === 'running';
   const phase = timer
@@ -68,11 +69,15 @@ export function FloatingClock() {
     finish.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   const bg = state?.backgroundColor ?? '#101115';
+  useEffect(() => {
+    document.documentElement.style.backgroundColor = bg;
+    document.body.style.backgroundColor = bg;
+  }, [bg]);
   const ink = readable(bg);
   const faceColor = timer && timer.phase !== 'focus' ? '#5cdcb0' : '#ff9e38';
   return (
     <main
-      className={'floating-clock ' + (dial ? 'dial' : 'digits')}
+      className={'floating-clock ' + (dial ? 'dial' : 'digits') + (resizing ? ' resizing' : '')}
       title={timer?.taskTitle}
       style={
         {
@@ -186,39 +191,92 @@ export function FloatingClock() {
                 weekday: 'short',
               }))}
       </div>
-      <div
-        className="clock-grip"
-        title="拖动等比缩放"
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = {
-            x: e.screenX - innerWidth,
-            y: e.screenY - innerHeight,
-            width: innerWidth,
-            height: innerHeight,
-          };
-        }}
-        onPointerMove={(e) => {
-          if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-          const style = dial ? 'dial' : 'digital';
-          const width = dragWidth(
-            style,
-            { width: e.screenX - drag.current.x, height: e.screenY - drag.current.y },
-            drag.current,
-          );
-          void window.clockAPI
-            .request('clock.resize', {
-              width,
-              height: (width * original[style].height) / original[style].width,
-            })
-            .catch(() => setError('缩放失败'));
-        }}
-      >
-        <Grip size={16} aria-hidden="true" />
-      </div>
+      {edges.map((edge) => (
+        <div
+          key={edge}
+          data-edge={edge}
+          className={'clock-edge' + (edge === 'se' ? ' clock-grip' : '')}
+          {...grip(edge)}
+        >
+          {edge === 'se' && <Grip size={16} aria-hidden="true" />}
+        </div>
+      ))}
     </main>
   );
+}
+// Coalesce moves to one per animation frame, with at most one resize IPC
+// outstanding. A new pointer press always establishes a fresh anchor.
+function useClockResize(setResizing: (v: boolean) => void, failed: () => void) {
+  const queue = useRef<{
+    pointer?: { id: number; x: number; y: number };
+    pending?: Resize;
+    busy: boolean;
+    frame: number;
+  }>({ busy: false, frame: 0 });
+  const q = queue.current;
+  const schedule = () => {
+    if (q.busy || q.frame || !q.pending) return;
+    q.frame = requestAnimationFrame(() => {
+      q.frame = 0;
+      const move = q.pending;
+      if (!move) return;
+      q.pending = undefined;
+      q.busy = true;
+      window.clockAPI
+        .request('clock.resize', move)
+        .then((r) => {
+          if (r.error) failed();
+        })
+        .catch(failed)
+        .finally(() => {
+          q.busy = false;
+          schedule();
+        });
+    });
+  };
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(q.frame);
+      q.pending = undefined;
+    },
+    [q],
+  );
+  return (edge: Edge) => {
+    const move = (e: React.PointerEvent) => {
+      const start = q.pointer;
+      if (!start || e.pointerId !== start.id) return;
+      q.pending = {
+        edge,
+        begin: q.pending?.begin,
+        dx: e.screenX - start.x,
+        dy: e.screenY - start.y,
+      };
+      schedule();
+    };
+    const finish = (e: React.PointerEvent) => {
+      if (e.pointerId !== q.pointer?.id) return;
+      q.pointer = undefined;
+      setResizing(false);
+    };
+    return {
+      onPointerDown(e: React.PointerEvent) {
+        if (e.button !== 0 || q.pointer) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        q.pointer = { id: e.pointerId, x: e.screenX, y: e.screenY };
+        q.pending = { edge, begin: true, dx: 0, dy: 0 };
+        setResizing(true);
+        schedule();
+      },
+      onPointerMove: move,
+      onPointerUp(e: React.PointerEvent) {
+        move(e);
+        finish(e);
+      },
+      onPointerCancel: finish,
+      onLostPointerCapture: finish,
+    };
+  };
 }
 function Face({ date }: { date: Date }) {
   const seconds = date.getSeconds(),

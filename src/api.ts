@@ -18,7 +18,7 @@ export type ClockResult = {
 declare global {
   interface Window {
     clockAPI: {
-      request: (action: string, size?: { width: number; height: number }) => Promise<ClockResult>;
+      request: (action: string, size?: import('../core/clock-size').Resize) => Promise<ClockResult>;
       subscribe: (callback: (result: ClockResult) => void) => () => void;
     };
     focusAPI: {

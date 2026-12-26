@@ -1,7 +1,7 @@
 import { ScheduleEditor } from './ScheduleEditor';
-import { scheduleError, ruleOn } from '../../core/repeat';
+import { scheduleError } from '../../core/repeat';
 import { useState } from 'react';
-import { X, Repeat2, CalendarCheck } from 'lucide-react';
+import { X, Repeat2, CalendarCheck, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { Category, Task, TaskInput, Settings, Rhythm, localDate } from '../../core/model';
 import { PlanPreview } from './PlanPreview';
 const fields = [
@@ -65,6 +65,8 @@ export function TaskEditor({
           status: 'todo',
         },
   );
+  const series = !!data.daily && !task?.seriesId;
+  const [more, setMore] = useState(!!task?.notes);
   const [saving, setSaving] = useState(false);
   const [minutes, setMinutes] = useState(String(data.estimateMinutes));
   const [manual, setManual] = useState(() => values(task?.rhythm ?? settings));
@@ -108,7 +110,7 @@ export function TaskEditor({
         role="dialog"
         aria-modal="true"
         aria-labelledby="task-dialog-title"
-        className="modal"
+        className={'modal task-editor' + (series ? ' has-schedule' : '')}
       >
         <header>
           <div>
@@ -147,218 +149,249 @@ export function TaskEditor({
             setSaving(false);
           }}
         >
-          <label>
-            任务名称
-            <input
-              autoFocus
-              required
-              maxLength={200}
-              placeholder="例如：复习概率论第三章"
-              value={data.title}
-              onChange={(e) => set('title', e.target.value)}
-            />
-          </label>
-          <div className="repeat-choice">
-            <div role="group" aria-label="任务类型" className="segmented">
-              <button
-                type="button"
-                disabled={!!task?.daily}
-                aria-pressed={!data.daily}
-                className={!data.daily ? 'selected' : ''}
-                onClick={() => set('daily', false)}
-              >
-                <CalendarCheck size={16} />
-                一次性
-              </button>
-              <button
-                type="button"
-                disabled={historical && !task?.daily}
-                aria-pressed={!!data.daily}
-                className={data.daily ? 'selected' : ''}
-                onClick={() => set('daily', true)}
-              >
-                <Repeat2 size={17} />
-                长期任务
-              </button>
-            </div>
-            {data.daily && (
-              <span>
-                {task?.seriesId ? (
-                  onSeries ? (
-                    <button type="button" className="text-button" onClick={onSeries}>
-                      编辑整个系列
-                    </button>
-                  ) : (
-                    '只编辑当天，其他日期不变'
-                  )
-                ) : task?.daily ? (
-                  '同步至还未单独操作的日期'
-                ) : (
-                  '按天独立计时和完成'
+          <div className="editor-layout">
+            <div className="editor-main">
+              <div className="repeat-choice">
+                <div role="group" aria-label="任务类型" className="segmented">
+                  <button
+                    type="button"
+                    disabled={!!task?.daily}
+                    aria-pressed={!data.daily}
+                    className={!data.daily ? 'selected' : ''}
+                    onClick={() => set('daily', false)}
+                  >
+                    <CalendarCheck size={16} />
+                    一次性
+                  </button>
+                  <button
+                    type="button"
+                    disabled={historical && !task?.daily}
+                    aria-pressed={!!data.daily}
+                    className={data.daily ? 'selected' : ''}
+                    onClick={() => set('daily', true)}
+                  >
+                    <Repeat2 size={17} />
+                    长期任务
+                  </button>
+                </div>
+                {data.daily && task?.daily && (
+                  <span>
+                    {task?.seriesId ? (
+                      onSeries ? (
+                        <button type="button" className="text-button" onClick={onSeries}>
+                          编辑整个系列
+                        </button>
+                      ) : (
+                        '只编辑当天，其他日期不变'
+                      )
+                    ) : (
+                      '同步至还未单独操作的日期'
+                    )}
+                  </span>
                 )}
-              </span>
-            )}
-          </div>
-          <div className="form-grid">
-            <label>
-              分类
-              <select
-                aria-label="分类"
-                value={data.categoryId ?? ''}
-                onChange={(e) => set('categoryId', e.target.value || null)}
-              >
-                <option value="">未分类</option>
-                {categories.map((c) => (
-                  <option value={c.id} key={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              优先级
-              <select
-                aria-label="优先级"
-                value={data.priority}
-                onChange={(e) => set('priority', e.target.value as TaskInput['priority'])}
-              >
-                <option value="low">低优先级</option>
-                <option value="medium">中优先级</option>
-                <option value="high">高优先级</option>
-              </select>
-            </label>
-            <label>
-              {data.daily && !task?.seriesId ? '开始日期' : '计划日期'}
-              <input
-                type="date"
-                min={historical ? undefined : today}
-                required={!task || task.planDate !== null}
-                readOnly={!task || !!task.daily}
-                value={data.planDate ?? ''}
-                onChange={(e) => set('planDate', e.target.value || null)}
-              />
-            </label>
-            {data.daily ? (
-              <label>
-                重复至{!data.repeatUntil ? '（不填则长期）' : ''}
-                <input
-                  type="date"
-                  aria-label="重复至"
-                  min={data.planDate ?? today}
-                  readOnly={!!task?.daily}
-                  value={data.repeatUntil ?? ''}
-                  onChange={(e) => set('repeatUntil', e.target.value || null)}
-                />
-              </label>
-            ) : (
-              <label>
-                截止日期
-                <input
-                  type="date"
-                  value={data.dueDate ?? ''}
-                  onChange={(e) => set('dueDate', e.target.value || null)}
-                />
-              </label>
-            )}
-            <label>
-              {data.autoPlan ? '总时间（含休息，分钟）' : '预计耗时（分钟）'}
-              <input
-                type="number"
-                min={data.autoPlan ? 30 : 0}
-                max={data.autoPlan ? 1440 : 100000}
-                required={!!data.autoPlan}
-                placeholder={data.autoPlan ? '至少 30 分钟' : '可不填'}
-                value={minutes}
-                onChange={(e) => setMinutes(e.target.value)}
-              />
-            </label>
-            <label>
-              状态
-              <select
-                aria-label="状态"
-                value={data.status}
-                onChange={(e) => set('status', e.target.value as TaskInput['status'])}
-              >
-                <option value="todo">待开始</option>
-                <option value="doing">进行中</option>
-                <option value="done">已完成</option>
-              </select>
-            </label>
-          </div>
-          {data.daily && !task?.seriesId && (
-            <ScheduleEditor
-              task={data}
-              defaultMinutes={data.autoPlan ? minutes : manual.focusMinutes}
-              onChange={(s) => set('schedule', s)}
-            />
-          )}
-          <div className="plan-choice">
-            <label>
-              <input
-                type="checkbox"
-                checked={!!data.autoPlan}
-                onChange={(e) => set('autoPlan', e.target.checked)}
-              />
-              自动安排专注和休息
-            </label>
-            {active && <span>下次启动生效</span>}
-          </div>
-          {data.autoPlan ? (
-            <PlanPreview
-              minutes={
-                (data.daily && data.planDate && ruleOn(data.schedule, data.planDate)) ||
-                Number(minutes)
-              }
-            />
-          ) : (
-            <div className="manual-plan">
-              <div className="plan-summary">
-                <strong>{custom ? '本任务专属节奏' : '使用默认节奏'}</strong>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    setManual(values(settings));
-                    setCustom(false);
-                  }}
-                >
-                  恢复默认
-                </button>
               </div>
-              <div className="manual-grid">
-                {fields.map(({ key, name, max }) => (
-                  <label key={key}>
-                    {name}
+              <label>
+                <input
+                  autoFocus
+                  aria-label="任务名称"
+                  className="title-input"
+                  required
+                  maxLength={200}
+                  placeholder="例如：复习概率论第三章"
+                  value={data.title}
+                  onChange={(e) => set('title', e.target.value)}
+                />
+              </label>
+              <div className="form-grid">
+                <label>
+                  {data.daily && !task?.seriesId ? '开始日期' : '计划日期'}
+                  <input
+                    type="date"
+                    min={historical ? undefined : today}
+                    required={!task || task.planDate !== null}
+                    readOnly={!task || !!task.daily}
+                    value={data.planDate ?? ''}
+                    onChange={(e) => set('planDate', e.target.value || null)}
+                  />
+                </label>
+                <label>
+                  {data.autoPlan
+                    ? series
+                      ? '默认总时间（含休息）'
+                      : '总时间（含休息）'
+                    : '预计耗时'}
+                  <div className="minute-box">
                     <input
                       type="number"
-                      min={1}
-                      max={max}
-                      required
-                      value={manual[key]}
-                      onChange={(e) => {
-                        setManual({ ...manual, [key]: e.target.value });
-                        setCustom(true);
+                      aria-label={data.autoPlan ? '总时间（含休息，分钟）' : '预计耗时（分钟）'}
+                      min={data.autoPlan ? 30 : 0}
+                      max={data.autoPlan ? 1440 : 100000}
+                      required={!!data.autoPlan}
+                      placeholder={data.autoPlan ? '至少 30 分钟' : '可不填'}
+                      value={minutes}
+                      onChange={(e) => setMinutes(e.target.value)}
+                    />
+                    <span>分钟</span>
+                  </div>
+                </label>
+                <label>
+                  分类
+                  <select
+                    aria-label="分类"
+                    value={data.categoryId ?? ''}
+                    onChange={(e) => set('categoryId', e.target.value || null)}
+                  >
+                    <option value="">未分类</option>
+                    {categories.map((c) => (
+                      <option value={c.id} key={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  优先级
+                  <select
+                    aria-label="优先级"
+                    value={data.priority}
+                    onChange={(e) => set('priority', e.target.value as TaskInput['priority'])}
+                  >
+                    <option value="low">低优先级</option>
+                    <option value="medium">中优先级</option>
+                    <option value="high">高优先级</option>
+                  </select>
+                </label>
+              </div>{' '}
+              <div className="plan-choice">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!data.autoPlan}
+                    onChange={(e) => set('autoPlan', e.target.checked)}
+                  />
+                  自动安排专注和休息
+                </label>
+                {active && <span>下次启动生效</span>}
+              </div>
+              {data.autoPlan ? (
+                <PlanPreview minutes={Number(minutes)} />
+              ) : (
+                <div className="manual-plan">
+                  <div className="plan-summary">
+                    <strong>{custom ? '本任务专属节奏' : '使用默认节奏'}</strong>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => {
+                        setManual(values(settings));
+                        setCustom(false);
                       }}
+                    >
+                      恢复默认
+                    </button>
+                  </div>
+                  <div className="manual-grid">
+                    {fields.map(({ key, name, max }) => (
+                      <label key={key}>
+                        {name}
+                        <input
+                          type="number"
+                          min={1}
+                          max={max}
+                          required
+                          value={manual[key]}
+                          onChange={(e) => {
+                            setManual({ ...manual, [key]: e.target.value });
+                            setCustom(true);
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <span>按以上时长循环，预计耗时仅用于计划。</span>
+                </div>
+              )}
+              <button
+                type="button"
+                aria-label="更多选项"
+                aria-expanded={more}
+                className="more-toggle"
+                onClick={() => setMore(!more)}
+              >
+                <SlidersHorizontal size={16} />
+                更多选项
+                <span>
+                  {data.daily ? data.repeatUntil || '重复截止' : data.dueDate || '截止日期'} ·{' '}
+                  {{ todo: '待开始', doing: '进行中', done: '已完成' }[data.status]} ·{' '}
+                  {data.notes ? '已写备注' : '备注'}
+                </span>
+                <ChevronDown size={17} />
+              </button>
+              {more && (
+                <div className="editor-more">
+                  <div className="form-grid">
+                    {' '}
+                    {data.daily ? (
+                      <label>
+                        重复至（可选）
+                        <input
+                          type="date"
+                          aria-label="重复至"
+                          min={data.planDate ?? today}
+                          readOnly={!!task?.daily}
+                          value={data.repeatUntil ?? ''}
+                          onChange={(e) => set('repeatUntil', e.target.value || null)}
+                        />
+                      </label>
+                    ) : (
+                      <label>
+                        截止日期
+                        <input
+                          type="date"
+                          value={data.dueDate ?? ''}
+                          onChange={(e) => set('dueDate', e.target.value || null)}
+                        />
+                      </label>
+                    )}
+                    <label>
+                      状态
+                      <select
+                        aria-label="状态"
+                        value={data.status}
+                        onChange={(e) => set('status', e.target.value as TaskInput['status'])}
+                      >
+                        <option value="todo">待开始</option>
+                        <option value="doing">进行中</option>
+                        <option value="done">已完成</option>
+                      </select>
+                    </label>
+                  </div>{' '}
+                  <label>
+                    备注
+                    <textarea
+                      rows={2}
+                      maxLength={10000}
+                      placeholder="记录资料、思路，或完成标准…"
+                      value={data.notes}
+                      onChange={(e) => set('notes', e.target.value)}
                     />
                   </label>
-                ))}
-              </div>
-              <span>按以上时长循环，预计耗时仅用于计划。</span>
-            </div>
-          )}
-          <label>
-            备注
-            <textarea
-              rows={2}
-              maxLength={10000}
-              placeholder="记录资料、思路，或完成标准…"
-              value={data.notes}
-              onChange={(e) => set('notes', e.target.value)}
-            />
-          </label>
-          {task && (
-            <p className="muted small">创建于 {new Date(task.createdAt).toLocaleString('zh-CN')}</p>
-          )}
+                  {task && (
+                    <p className="muted small">
+                      创建于 {new Date(task.createdAt).toLocaleString('zh-CN')}
+                    </p>
+                  )}
+                </div>
+              )}{' '}
+            </div>{' '}
+            {data.daily && !task?.seriesId && (
+              <ScheduleEditor
+                task={data}
+                defaultMinutes={data.autoPlan ? minutes : manual.focusMinutes}
+                onChange={(s) => set('schedule', s)}
+              />
+            )}
+          </div>{' '}
           <footer>
             {task && !task.daily && (
               <button type="button" className="text-button" onClick={() => set('planDate', today)}>

@@ -109,30 +109,6 @@
   flex-wrap: wrap;
 }
 
-.schedule-box {
-  border-radius: 14px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  padding: 14px 16px;
-  margin: 16px 0 12px;
-  display: grid;
-  gap: 11px;
-}
-.schedule-top,
-.date-rule,
-.add-exception {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.schedule-top {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-.schedule-box .segmented button {
-  font-size: 0.9rem;
-  padding: 6px 10px;
-}
 .week-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -181,10 +157,211 @@
   justify-self: start;
   padding: 2px 0;
 }
-.date-rule input[type='date'] {
+
+.task-editor.modal {
+  width: min(35rem, 660px);
+  padding: 22px 26px 0;
+}
+.task-editor.modal.has-schedule {
+  width: min(59rem, 1040px);
+}
+.task-editor h2 {
+  margin: 0;
+  font-size: 1.28rem;
+}
+.task-editor header {
+  margin-bottom: 18px;
+}
+.task-editor.modal form footer {
+  bottom: 0;
+  margin-top: 14px;
+  padding: 14px 0 18px;
+}
+.editor-main,
+.editor-main label {
+  min-width: 0;
+}
+.editor-layout {
+  display: grid;
+  align-items: start;
+}
+.has-schedule .editor-layout {
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.editor-main .repeat-choice {
+  margin: 0 0 15px;
+}
+.task-editor .segmented {
+  width: 100%;
+  border-radius: 10px;
+  gap: 3px;
+}
+.task-editor .segmented button {
   flex: 1;
-  min-width: 155px;
+  justify-content: center;
+  padding: 8px 4px;
+  border-radius: 7px;
+}
+.task-editor .segmented button.selected {
+  background: var(--accent-bg);
+  box-shadow: none;
+}
+.editor-main input.title-input {
+  font-size: 1.09rem;
+  padding: 12px 13px;
+  border-radius: 9px;
+  margin-bottom: 16px;
+}
+.editor-main .minute-box {
+  position: relative;
+}
+.minute-box span {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.minute-box input {
+  padding-right: 3.2rem;
+}
+.task-editor input[type='date'] {
+  min-width: 0;
+}
+.editor-main .plan-preview {
+  padding: 11px 13px;
+}
+.editor-main .plan-steps:not(:has(> div:nth-child(2))) {
+  display: none;
+}
+.more-toggle {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  padding: 7px 0;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--blue-text);
+}
+.more-toggle span {
+  margin-left: auto;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.task-editor [aria-expanded='true'] svg:last-child:not(:first-child),
+.date-summary [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.editor-more {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+.schedule-box {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  border-left: 1px solid var(--border);
+  padding-left: 24px;
+}
+.schedule-box .segmented button {
+  font-size: 0.9rem;
+}
+.schedule-box .week-grid {
+  gap: 4px;
+}
+.week-grid button {
+  font-size: 0.86rem;
+}
+.week-grid input[type='number'] {
+  font-size: 0.82rem;
+}
+.date-picker {
+  padding: 6px 10px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+.month-nav,
+.date-summary,
+.date-rule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.month-nav {
+  justify-content: space-between;
+  margin-bottom: 5px;
+  font-size: 1rem;
+}
+.month-days {
+  grid-template-rows: auto repeat(6, 2rem);
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.month-days span {
+  color: var(--muted);
+  font-size: 0.88rem;
+  padding-bottom: 5px;
+}
+.month-days button {
+  border-radius: 50%;
+  width: min(100%, 2.1rem);
+  aspect-ratio: 1;
+  justify-content: center;
+  align-items: center;
+  display: flex;
+  padding: 0;
+  font-size: 0.95rem;
+}
+.month-days button:hover:enabled {
+  background: var(--accent-bg);
+}
+.month-days button[aria-current='date'] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.month-days button[aria-pressed='true']:enabled,
+.month-days button[aria-pressed='true']:disabled {
+  background: var(--accent);
+  color: var(--surface);
+}
+.month-days button:disabled {
+  opacity: 0.31;
+}
+.date-summary span,
+.date-rule span:first-child {
+  margin-right: auto;
+}
+.date-summary,
+.date-rule {
+  font-size: 0.89rem;
+}
+.date-summary .text-button {
+  padding: 3px 4px;
+}
+.date-list {
+  max-height: 11rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.date-rule {
+  padding: 4px 0;
 }
 .date-rule input[type='number'] {
-  width: 100px;
+  width: 4.7rem;
+  padding: 6px;
+}
+@media (max-width: 840px) {
+  .has-schedule .editor-layout {
+    grid-template-columns: 1fr;
+  }
+  .schedule-box {
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
 }

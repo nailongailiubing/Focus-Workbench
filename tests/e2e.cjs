@@ -88,6 +88,7 @@ async function screenshot(name) {
     await screenshot('10-plan-preview');
     await d.getByRole('checkbox').uncheck();
     await d.getByLabel('任务名称', { exact: true }).fill('复习概率论第三章');
+    await d.getByRole('button', { name: '更多选项' }).click();
     await d.getByLabel('备注', { exact: true }).fill('完成条件分布练习并整理错题');
     await d.getByLabel('分类', { exact: true }).selectOption({ label: '考试复习' });
     await d.getByLabel('优先级', { exact: true }).selectOption('high');
