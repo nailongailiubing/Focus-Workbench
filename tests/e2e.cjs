@@ -104,6 +104,7 @@ async function screenshot(name) {
     assert.equal((await state()).tasks[0].estimateMinutes, 0);
     await page.locator('.day-cell:has(.today) .day-add').click();
     await d.getByLabel('任务名称', { exact: true }).fill('整理项目更新报告');
+    assert.equal(await d.getByLabel('优先级', { exact: true }).inputValue(), '');
     await d.getByRole('button', { name: '保存任务', exact: true }).click();
     await nav('今日工作台');
     await page.getByRole('button', { name: '专注 整理项目更新报告', exact: true }).waitFor();
@@ -137,6 +138,61 @@ async function screenshot(name) {
     await page.getByRole('combobox', { name: '筛选状态' }).selectOption('done');
     assert.equal(await page.locator('.task-row').count(), 0);
     await page.getByRole('button', { name: '清除筛选', exact: true }).click();
+  });
+  await check('全部任务切换排序、分组、折叠及优先级开关', async () => {
+    const sort = page.getByLabel('任务排序', { exact: true });
+    const names = async () => page.locator('.open-group .task-title').allTextContents();
+    const first = '复习概率论第三章',
+      second = '整理济小知更新报告';
+    await sort.selectOption('oldest');
+    await page.waitForFunction(
+      () => document.querySelector('.open-group .task-title')?.textContent === '复习概率论第三章',
+    );
+    assert.deepEqual(await names(), [first, second]);
+    await sort.selectOption('newest');
+    await page.waitForFunction(
+      () => document.querySelector('.open-group .task-title')?.textContent === '整理济小知更新报告',
+    );
+    assert.deepEqual(await names(), [second, first]);
+    await sort.selectOption('priority');
+    await page.getByRole('button', { name: '完成 ' + second, exact: true }).click();
+    await page.locator('.done-group .task-title').waitFor();
+    assert.deepEqual(await names(), [first]);
+    assert.equal(await page.locator('.done-group .priority').count(), 0);
+    await screenshot('v171-groups');
+    await page.locator('.done-toggle').click();
+    assert.equal(await page.locator('.done-group .task-title').count(), 0);
+    await page.getByLabel('筛选优先级').selectOption('none');
+    assert.equal(await page.locator('.done-group .task-title').textContent(), second);
+    await nav('设置');
+    const toggle = page.getByRole('switch', { name: '任务优先级' });
+    await toggle.uncheck();
+    await page.getByRole('button', { name: '保存设置' }).click();
+    await nav('全部任务');
+    assert.equal(await page.locator('.task-meta .priority').count(), 0);
+    assert.equal(await page.getByLabel('筛选优先级').count(), 0);
+    assert.equal(await sort.locator('option[value=priority]').count(), 0);
+    assert.equal(await sort.inputValue(), 'plan');
+    await page.getByRole('button', { name: '编辑 ' + first, exact: true }).click();
+    const dlg = page.getByRole('dialog');
+    assert.equal(await dlg.getByLabel('优先级').count(), 0);
+    await dlg.getByRole('button', { name: '保存任务' }).click();
+    await dlg.waitFor({ state: 'hidden' });
+    assert.equal((await state()).tasks[0].priority, 'high');
+    await nav('设置');
+    await toggle.check();
+    await page.getByRole('button', { name: '保存设置' }).click();
+    await nav('全部任务');
+    assert.equal(await page.locator('.priority').textContent(), '高优先级');
+    await page.locator('.done-toggle').click();
+    await page.getByRole('button', { name: '重新打开 ' + second, exact: true }).click();
+    await page.locator('.done-group').waitFor({ state: 'detached' });
+    await sort.selectOption('title');
+    await page.waitForFunction(
+      () => document.querySelector('[aria-label="任务排序"]').value === 'title',
+    );
+    await nav('今日工作台');
+    assert.equal(await page.locator('.task-title').first().textContent(), second);
   });
   await check('番茄钟开始、暂停、恢复与提前结束', async () => {
     await nav('今日工作台');
@@ -287,6 +343,7 @@ async function screenshot(name) {
     assert.equal(s.timer.status, 'paused');
     assert.equal(s.timer.planMinutes, 60);
     assert.equal(s.timer.targetMs, 60 * 60000);
+    assert.equal(s.settings.taskSort, 'title');
     await screenshot('08-restarted');
   });
   await check('悬浮时钟置顶、最小化时仍计时、浮窗暂停恢复与权限隔离', async () => {
@@ -346,7 +403,7 @@ async function screenshot(name) {
     await clock.getByRole('button', { name: '打开工作台', exact: true }).click();
     // The native window can be destroyed before Chromium returns the click response.
     async function closeClock(target) {
-      const close = target.getByRole('button', { name: '关闭悬浮时钟', exact: true });
+      const close = target.getByRole('button', { name: '隐藏悬浮时钟', exact: true });
       await close.waitFor();
       const closed = target.waitForEvent('close', { timeout: 5000 });
       await Promise.all([
