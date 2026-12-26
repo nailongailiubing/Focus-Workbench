@@ -68,7 +68,10 @@ export function TaskList({
                 {t.daily && (
                   <span className="daily-badge">
                     <Repeat2 size={15} />
-                    每天
+                    {(t.schedule ??
+                    (t.seriesId && state.tasks.find((r) => r.id === t.seriesId)?.schedule))
+                      ? '长期'
+                      : '每天'}
                   </span>
                 )}
                 <span className="category-label">

@@ -1,3 +1,5 @@
+import { ScheduleEditor } from './ScheduleEditor';
+import { scheduleError, ruleOn } from '../../core/repeat';
 import { useState } from 'react';
 import { X, Repeat2, CalendarCheck } from 'lucide-react';
 import { Category, Task, TaskInput, Settings, Rhythm, localDate } from '../../core/model';
@@ -18,6 +20,7 @@ function values(r: Rhythm) {
 }
 export function TaskEditor({
   task,
+  onSeries,
   categories,
   settings,
   active,
@@ -26,6 +29,7 @@ export function TaskEditor({
   onSave,
 }: {
   task?: Task;
+  onSeries?: () => void;
   categories: Category[];
   settings: Settings;
   active: boolean;
@@ -37,6 +41,7 @@ export function TaskEditor({
     task
       ? {
           daily: task.daily,
+          schedule: task.schedule,
           repeatUntil: task.repeatUntil,
           title: task.title,
           notes: task.notes,
@@ -71,19 +76,22 @@ export function TaskEditor({
       Number(manual[key]) > max,
   );
   const estimate = Number(minutes);
+  const scheduleProblem = data.daily ? scheduleError(data) : '';
   const problem = !data.title.trim()
     ? '请填写任务名称'
     : data.daily && (!data.planDate || (data.repeatUntil && data.repeatUntil < data.planDate))
       ? '请选择有效的重复日期'
-      : data.autoPlan
-        ? !Number.isInteger(estimate) || estimate < 30 || estimate > 1440
-          ? '总时间需为 30–1440 的整数'
-          : ''
-        : invalidField
-          ? invalidField.name + '请填 1–' + invalidField.max + ' 的整数'
-          : !Number.isInteger(estimate) || estimate < 0 || estimate > 100000
-            ? '预计耗时需为 0–100000 的整数'
-            : '';
+      : scheduleProblem
+        ? scheduleProblem
+        : data.autoPlan
+          ? !Number.isInteger(estimate) || estimate < 30 || estimate > 1440
+            ? '总时间需为 30–1440 的整数'
+            : ''
+          : invalidField
+            ? invalidField.name + '请填 1–' + invalidField.max + ' 的整数'
+            : !Number.isInteger(estimate) || estimate < 0 || estimate > 100000
+              ? '预计耗时需为 0–100000 的整数'
+              : '';
   const today = localDate();
   const historical = !!task?.planDate && task.planDate < today && task.planDate === data.planDate;
   function set<K extends keyof TaskInput>(k: K, v: TaskInput[K]) {
@@ -124,7 +132,18 @@ export function TaskEditor({
                   }
                 : undefined;
             setSaving(true);
-            if (await onSave({ ...data, rhythm, estimateMinutes: estimate }, task?.id)) onClose();
+            if (
+              await onSave(
+                {
+                  ...data,
+                  schedule: data.daily ? data.schedule : undefined,
+                  rhythm,
+                  estimateMinutes: estimate,
+                },
+                task?.id,
+              )
+            )
+              onClose();
             setSaving(false);
           }}
         >
@@ -159,16 +178,24 @@ export function TaskEditor({
                 onClick={() => set('daily', true)}
               >
                 <Repeat2 size={17} />
-                长期 · 每天
+                长期任务
               </button>
             </div>
             {data.daily && (
               <span>
-                {task?.seriesId
-                  ? '只编辑当天，其他日期不变'
-                  : task?.daily
-                    ? '同步至还未单独操作的日期'
-                    : '每天独立计时和完成'}
+                {task?.seriesId ? (
+                  onSeries ? (
+                    <button type="button" className="text-button" onClick={onSeries}>
+                      编辑整个系列
+                    </button>
+                  ) : (
+                    '只编辑当天，其他日期不变'
+                  )
+                ) : task?.daily ? (
+                  '同步至还未单独操作的日期'
+                ) : (
+                  '按天独立计时和完成'
+                )}
               </span>
             )}
           </div>
@@ -258,6 +285,13 @@ export function TaskEditor({
               </select>
             </label>
           </div>
+          {data.daily && !task?.seriesId && (
+            <ScheduleEditor
+              task={data}
+              defaultMinutes={data.autoPlan ? minutes : manual.focusMinutes}
+              onChange={(s) => set('schedule', s)}
+            />
+          )}
           <div className="plan-choice">
             <label>
               <input
@@ -270,7 +304,12 @@ export function TaskEditor({
             {active && <span>下次启动生效</span>}
           </div>
           {data.autoPlan ? (
-            <PlanPreview minutes={Number(minutes)} />
+            <PlanPreview
+              minutes={
+                (data.daily && data.planDate && ruleOn(data.schedule, data.planDate)) ||
+                Number(minutes)
+              }
+            />
           ) : (
             <div className="manual-plan">
               <div className="plan-summary">

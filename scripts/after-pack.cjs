@@ -19,8 +19,8 @@ module.exports = async (context) => {
       icons.icons.map((i) => i.data),
     );
   for (const info of RE.Resource.VersionInfo.fromEntries(resources.entries)) {
-    info.setFileVersion(1, 5, 0, 0, 1033);
-    info.setProductVersion(1, 5, 0, 0, 1033);
+    info.setFileVersion(1, 6, 0, 0, 1033);
+    info.setProductVersion(1, 6, 0, 0, 1033);
     info.setStringValues(
       { lang: 1033, codepage: 1200 },
       {

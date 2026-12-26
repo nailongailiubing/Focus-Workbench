@@ -9,7 +9,6 @@ export type Result = {
 };
 export type ClockResult = {
   timer: State['timer'];
-  accentColor?: string;
   backgroundColor?: string;
   fontSize: number;
   clockStyle: State['settings']['clockStyle'];

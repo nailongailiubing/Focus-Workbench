@@ -25,6 +25,15 @@ export const rhythmSchema = z
   })
   .strict();
 export type Rhythm = z.infer<typeof rhythmSchema>;
+const durationOverride = z.number().int().min(1).max(1440).nullable();
+// Monday through Sunday: zero skips a day, null inherits the task duration.
+const scheduleSchema = z
+  .object({
+    week: z.array(z.union([z.literal(0), durationOverride])).length(7),
+    dates: z.array(z.object({ day: date, minutes: durationOverride }).strict()).max(4096),
+  })
+  .strict();
+export type Schedule = z.infer<typeof scheduleSchema>;
 export const taskInputSchema = z
   .object({
     title: z.string().trim().min(1, '请填写任务名称').max(200),
@@ -33,6 +42,7 @@ export const taskInputSchema = z
     priority: z.enum(['low', 'medium', 'high']),
     planDate: date.nullable(),
     dueDate: date.nullable(),
+    schedule: scheduleSchema.optional(),
     daily: z.boolean().optional(),
     repeatUntil: date.nullable().optional(),
     autoPlan: z.boolean().optional(),
@@ -44,6 +54,19 @@ export const taskInputSchema = z
 export const taskSchema = taskInputSchema.extend({
   id,
   seriesId: z.string().uuid().optional(),
+  previousRules: z
+    .array(
+      z
+        .object({
+          until: date,
+          schedule: scheduleSchema.optional(),
+          autoPlan: z.boolean().optional(),
+          estimateMinutes: z.number().int().min(0).max(100000),
+          rhythm: rhythmSchema.optional(),
+        })
+        .strict(),
+    )
+    .optional(),
   createdAt: stamp,
   completedAt: stamp.nullable(),
   order: z.number().finite(),
@@ -51,6 +74,7 @@ export const taskSchema = taskInputSchema.extend({
 });
 export const settingsSchema = z
   .object({
+    clockBackground: categorySchema.shape.color.optional(),
     accentColor: categorySchema.shape.color.optional(),
     backgroundColor: categorySchema.shape.color.optional(),
     fontSize: z.union([z.literal(15), z.literal(16), z.literal(18), z.literal(20)]).default(16),
@@ -63,7 +87,13 @@ export const settingsSchema = z
     autoFocus: z.boolean(),
     closeToTray: z.boolean(),
   })
-  .strict();
+  .strict()
+  .transform(({ accentColor, backgroundColor, ...settings }) => ({
+    ...settings,
+    ...(settings.clockBackground || backgroundColor
+      ? { clockBackground: settings.clockBackground ?? backgroundColor }
+      : {}),
+  }));
 export const segmentSchema = z
   .object({ start: stamp, end: stamp })
   .strict()
@@ -130,6 +160,16 @@ export const stateSchema = z
         issue('重复日期无效');
       if (t.daily && !t.seriesId && !z.string().uuid().safeParse(t.id).success)
         issue('重复任务标识无效');
+      if (
+        t.schedule &&
+        (!t.daily ||
+          t.seriesId ||
+          new Set(t.schedule.dates.map((d) => d.day)).size !== t.schedule.dates.length ||
+          [...t.schedule.week, ...t.schedule.dates.map((d) => d.minutes)].some(
+            (m) => m && (t.autoPlan ? m < 30 : m > 180),
+          ))
+      )
+        issue('重复时长或日期无效');
       if (t.seriesId) {
         const root = roots.get(t.seriesId);
         if (

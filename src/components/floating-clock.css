@@ -55,7 +55,8 @@
 .floating-clock button:hover {
   background: color-mix(in srgb, var(--ink) 15%, transparent);
 }
-.floating-clock button:nth-last-child(3) {
+.floating-clock button[aria-label='暂停计时'],
+.floating-clock button[aria-label='继续计时'] {
   color: var(--glow);
 }
 .clock-grip {
@@ -159,5 +160,65 @@
   }
   .digits button {
     height: 20px;
+  }
+}
+
+.floating-clock header button:first-child {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: auto;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 18px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.floating-clock header {
+  opacity: 1;
+  background: transparent;
+  box-shadow: none;
+  left: 5px;
+  justify-content: flex-end;
+  -webkit-app-region: drag;
+}
+.floating-clock header button:not(:first-child) {
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.floating-clock header button:first-child {
+  opacity: 0.79;
+  margin-right: auto;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.floating-clock:is(:hover, :has(:focus-visible)) header button {
+  opacity: 1;
+}
+.floating-clock:is(:hover, :has(:focus-visible)) header {
+  background: color-mix(in srgb, var(--clock-bg) 92%, var(--ink) 8%);
+}
+.dial .countdown,
+.dial > .analog {
+  width: min(92vw, calc(100vh - 56px));
+  height: min(92vw, calc(100vh - 56px));
+}
+.dial .countdown .clock-face {
+  width: 100%;
+  height: 100%;
+}
+.digits strong {
+  font-size: min(28vw, 47vh);
+  transform: translateY(6px);
+}
+.digits .wide-time strong {
+  font-size: min(24vw, 46vh);
+}
+@media (max-width: 200px) {
+  .floating-clock header {
+    top: 1px;
+    right: 3px;
+  }
+  .floating-clock header button:first-child {
+    padding: 0 6px;
   }
 }

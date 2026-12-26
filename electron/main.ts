@@ -1,3 +1,4 @@
+import { original, scaleClock, dragWidth, type Style, type Size } from '../core/clock-size';
 import { tasksOn } from '../core/repeat';
 import {
   app,
@@ -41,23 +42,15 @@ const windowPreferences = {
   backgroundThrottling: false,
   webSecurity: true,
 };
-type Style = State['settings']['clockStyle'];
-type Size = { width: number; height: number };
 let clockStyle: Style = 'digital';
-const sizes: Record<Style, Size> = {
-  dial: { width: 300, height: 300 },
-  digital: { width: 222, height: 112 },
-};
-const minimum: Record<Style, Size> = {
-  dial: { width: 172, height: 172 },
-  digital: { width: 156, height: 86 },
-};
-function fit(position: { x: number; y: number }, style: Style) {
-  const size = sizes[style],
-    min = minimum[style];
+const sizes: Record<Style, Size> = { ...original };
+function fit(
+  position: { x: number; y: number },
+  style: Style,
+  requestedWidth = sizes[style].width,
+) {
   const { workArea: r } = screen.getDisplayNearestPoint(position);
-  const width = Math.max(min.width, Math.min(size.width, r.width)),
-    height = Math.max(min.height, Math.min(size.height, r.height));
+  const { width, height } = scaleClock(style, requestedWidth, r);
   return {
     x: Math.max(r.x, Math.min(position.x, r.x + r.width - width)),
     y: Math.max(r.y, Math.min(position.y, r.y + r.height - height)),
@@ -167,13 +160,8 @@ else {
             const size = payload as Size;
             if (!Number.isFinite(size?.width) || !Number.isFinite(size?.height))
               throw Error('无效尺寸');
-            const rect = floating.getBounds(),
-              r = screen.getDisplayMatching(rect).workArea;
-            const min = minimum[clockStyle];
-            floating.setSize(
-              Math.max(min.width, Math.min(Math.round(size.width), r.width)),
-              Math.max(min.height, Math.min(Math.round(size.height), r.height)),
-            );
+            const rect = floating.getBounds();
+            floating.setBounds(fit(rect, clockStyle, dragWidth(clockStyle, size, rect)));
             return clockResult();
           }
           if (action === 'clock.switchStyle') {
@@ -413,7 +401,7 @@ function keepClockOnScreen() {
   rememberClock();
   clockStyle = engine.state.settings.clockStyle;
   const next = fit(floating.getBounds(), clockStyle);
-  floating.setMinimumSize(minimum[clockStyle].width, minimum[clockStyle].height);
+
   floating.setBounds(next);
   rememberClock();
 }
@@ -440,8 +428,7 @@ function showClock() {
   }
   const clock = new BrowserWindow({
     ...fit(position, clockStyle),
-    minWidth: minimum[clockStyle].width,
-    minHeight: minimum[clockStyle].height,
+
     title: 'Focus 悬浮时钟',
     frame: false,
     resizable: true,
@@ -451,7 +438,7 @@ function showClock() {
     skipTaskbar: true,
     alwaysOnTop: true,
     show: false,
-    backgroundColor: '#101115',
+    backgroundColor: engine.state.settings.clockBackground ?? '#101115',
     webPreferences: windowPreferences,
   });
   floating = clock;
@@ -462,6 +449,15 @@ function showClock() {
     clearTimeout(saveHandle);
     saveHandle = setTimeout(rememberClock, 180);
   };
+  clock.on('will-resize', (event, rect, details) => {
+    event.preventDefault();
+    const old = clock.getBounds(),
+      area = screen.getDisplayMatching(old).workArea;
+    const { width, height } = scaleClock(clockStyle, dragWidth(clockStyle, rect, old), area);
+    const x = details.edge.includes('left') ? old.x + old.width - width : old.x;
+    const y = details.edge.includes('top') ? old.y + old.height - height : old.y;
+    clock.setBounds(fit({ x, y }, clockStyle, width));
+  });
   clock.on('move', saveSoon);
   clock.on('resize', saveSoon);
   clock.on('close', rememberClock);
@@ -477,8 +473,7 @@ function clockResult() {
   return {
     timer: engine.state.timer,
     theme: engine.state.settings.theme,
-    accentColor: engine.state.settings.accentColor,
-    backgroundColor: engine.state.settings.backgroundColor,
+    backgroundColor: engine.state.settings.clockBackground,
     fontSize: engine.state.settings.fontSize,
     clockStyle: engine.state.settings.clockStyle,
   };

@@ -91,8 +91,8 @@ test('兼容旧版设置和一次性任务，颜色备份只接受六位 RGB', (
     accentColor: '#ff9e38',
     backgroundColor: '#010101',
   });
-  assert.equal(parseState(JSON.stringify(e.state)).settings.backgroundColor, '#010101');
-  e.state.settings.accentColor = 'url(test)';
+  assert.equal(parseState(JSON.stringify(e.state)).settings.clockBackground, '#010101');
+  e.state.settings.clockBackground = 'url(test)';
   assert.throws(() => stateSchema.parse(e.state));
   assert.equal(readable('#ffffff'), '#000000');
   assert.equal(readable('#101115'), '#ffffff');

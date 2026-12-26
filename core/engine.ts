@@ -1,4 +1,4 @@
-import { resolveTask, truncateSeries, previousDay } from './repeat';
+import { resolveTask, truncateSeries, previousDay, forDay, scheduleError, ruleOn } from './repeat';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -157,6 +157,15 @@ export class Engine {
           .strict()
           .parse(payload);
         const previous = p.id ? this.task(p.id) : undefined;
+        if (!p.data.daily || previous?.seriesId) delete p.data.schedule;
+        const problem = scheduleError(p.data);
+        if (problem) throw Error(problem);
+        if (
+          previous?.planDate &&
+          this.state.timer?.taskId === previous.id &&
+          ruleOn(p.data.schedule, previous.planDate) === 0
+        )
+          throw Error('请先结束当前专注，再移除当天安排');
         if (
           (!previous || previous.planDate !== p.data.planDate) &&
           (!p.data.planDate || p.data.planDate < localDate(new Date(now)))
@@ -184,7 +193,26 @@ export class Engine {
           const t = previous;
           if (this.state.timer?.taskId === t.id && p.data.status === 'done')
             throw Error('请先结束当前专注，再完成任务');
+          // A change to the weekly pattern must not rewrite earlier statistics.
+          if (
+            t.daily &&
+            !t.seriesId &&
+            t.planDate! < localDate(new Date(now)) &&
+            JSON.stringify(t.schedule) !== JSON.stringify(p.data.schedule)
+          ) {
+            const until = previousDay(localDate(new Date(now)));
+            if (t.previousRules?.at(-1)?.until !== until) {
+              (t.previousRules ??= []).push({
+                until,
+                schedule: t.schedule,
+                autoPlan: t.autoPlan,
+                rhythm: t.rhythm,
+                estimateMinutes: t.estimateMinutes,
+              });
+            }
+          }
           Object.assign(t, p.data, {
+            schedule: p.data.schedule,
             rhythm: p.data.rhythm,
             completedAt: p.data.status === 'done' ? (t.completedAt ?? now) : null,
           });
@@ -246,11 +274,13 @@ export class Engine {
       case 'timer.start': {
         const id = z.string().parse(payload);
         if (this.state.timer) throw Error('请先结束当前计时');
-        const t = this.task(id);
+        const stored = this.task(id);
+        const t = forDay(stored, this.state.settings);
+        if (!t) throw Error('这一天未安排任务');
         if (t.status === 'done') throw Error('已完成的任务不能开始专注');
         if (t.autoPlan && t.estimateMinutes < 30)
           throw Error('请先编辑任务：自动安排至少需要 30 分钟，也可切换为手动模式');
-        t.status = 'doing';
+        stored.status = 'doing';
         this.phase(
           id,
           'focus',

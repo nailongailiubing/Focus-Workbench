@@ -2,11 +2,12 @@ import { useEffect, useState, useRef } from 'react';
 import { Bell, Grip, ArrowUpRight, Pause, Play, X, Clock3, Binary } from 'lucide-react';
 import { localDate, elapsed } from '../../core/model';
 import type { ClockResult } from '../api';
+import { dragWidth, original } from '../../core/clock-size';
 import { readable } from '../theme';
 import './floating-clock.css';
 
 export function FloatingClock() {
-  const drag = useRef({ x: 0, y: 0 });
+  const drag = useRef({ x: 0, y: 0, width: 0, height: 0 });
   const [state, setState] = useState<ClockResult>();
   const [now, setNow] = useState(Date.now);
   const [busy, setBusy] = useState(false);
@@ -65,10 +66,10 @@ export function FloatingClock() {
   const ending =
     (localDate(finish) !== localDate(date) ? '明天 ' : '') +
     finish.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const tint = state?.accentColor;
+
   const bg = state?.backgroundColor ?? '#101115';
   const ink = readable(bg);
-  const faceColor = tint ?? (timer && timer.phase !== 'focus' ? '#5cdcb0' : '#ff9e38');
+  const faceColor = timer && timer.phase !== 'focus' ? '#5cdcb0' : '#ff9e38';
   return (
     <main
       className={'floating-clock ' + (dial ? 'dial' : 'digits')}
@@ -88,7 +89,17 @@ export function FloatingClock() {
           title={changeLabel}
           onClick={() => request('clock.switchStyle')}
         >
-          {dial ? <Binary size={18} /> : <Clock3 size={17} />}
+          {dial ? (
+            <>
+              <Binary size={15} />
+              数字
+            </>
+          ) : (
+            <>
+              <Clock3 size={15} />
+              表盘
+            </>
+          )}
         </button>
         {timer && (
           <button
@@ -177,18 +188,29 @@ export function FloatingClock() {
       </div>
       <div
         className="clock-grip"
-        title="拖动调整大小"
+        title="拖动等比缩放"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          drag.current = { x: e.screenX - innerWidth, y: e.screenY - innerHeight };
+          drag.current = {
+            x: e.screenX - innerWidth,
+            y: e.screenY - innerHeight,
+            width: innerWidth,
+            height: innerHeight,
+          };
         }}
         onPointerMove={(e) => {
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+          const style = dial ? 'dial' : 'digital';
+          const width = dragWidth(
+            style,
+            { width: e.screenX - drag.current.x, height: e.screenY - drag.current.y },
+            drag.current,
+          );
           void window.clockAPI
             .request('clock.resize', {
-              width: e.screenX - drag.current.x,
-              height: e.screenY - drag.current.y,
+              width,
+              height: (width * original[style].height) / original[style].width,
             })
             .catch(() => setError('缩放失败'));
         }}

@@ -1,5 +1,4 @@
-import { applyColors } from './theme';
-import { tasksOn } from '../core/repeat';
+import { tasksOn, firstPlanned, occurrence } from '../core/repeat';
 import { useCallback, useEffect, useState } from 'react';
 import {
   LayoutDashboard,
@@ -131,8 +130,7 @@ export default function App() {
     state?.settings.theme === 'dark' || (state?.settings.theme === 'system' && systemDark);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    if (state) applyColors(state.settings, dark);
-  }, [dark, state?.settings.accentColor, state?.settings.backgroundColor, state?.settings.theme]);
+  }, [dark]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 3500);
@@ -185,14 +183,15 @@ export default function App() {
   async function saveTask(data: TaskInput, id?: string) {
     const ok = await act('task.save', { id, data });
     if (ok) {
-      if (page === 'calendar' && data.planDate) setCalendarDay(data.planDate);
-      setToast(id ? '任务已保存' : `已添加到 ${data.planDate}`);
+      const target = firstPlanned(data);
+      if (page === 'calendar' && target && !id) setCalendarDay(target);
+      setToast(id ? '任务已保存' : `已添加到 ${target}`);
     }
     return ok;
   }
   function delTask(t: Task) {
     setConfirm({
-      title: t.daily ? '删除每日任务？' : '删除这项任务？',
+      title: t.daily ? '删除长期任务？' : '删除这项任务？',
       future:
         t.daily && t.planDate! >= localDate() ? () => act('task.deleteFuture', t.id) : undefined,
       text: t.daily
@@ -545,19 +544,32 @@ export default function App() {
                 </div>
               </div>
               <TaskList
-                tasks={all.filter(
-                  (t) =>
-                    (!query ||
-                      (t.title + ' ' + t.notes).toLowerCase().includes(query.toLowerCase())) &&
-                    (!category || (t.categoryId ?? 'none') === category) &&
-                    (!priority || t.priority === priority) &&
-                    (!status ||
-                      (status === 'overdue'
-                        ? t.status !== 'done' && !!t.dueDate && t.dueDate < today
-                        : status === 'unplanned'
-                          ? !t.planDate
-                          : t.status === status)),
-                )}
+                tasks={all
+                  .concat(
+                    state.tasks.flatMap((root) => {
+                      if (
+                        !root.schedule ||
+                        all.some((t) => t.id === root.id || t.seriesId === root.id)
+                      )
+                        return [];
+                      const day = firstPlanned(root, today);
+                      const next = day && occurrence(root, day, state.settings);
+                      return next && !state.tasks.some((t) => t.id === next.id) ? [next] : [];
+                    }),
+                  )
+                  .filter(
+                    (t) =>
+                      (!query ||
+                        (t.title + ' ' + t.notes).toLowerCase().includes(query.toLowerCase())) &&
+                      (!category || (t.categoryId ?? 'none') === category) &&
+                      (!priority || t.priority === priority) &&
+                      (!status ||
+                        (status === 'overdue'
+                          ? t.status !== 'done' && !!t.dueDate && t.dueDate < today
+                          : status === 'unplanned'
+                            ? !t.planDate
+                            : t.status === status)),
+                  )}
                 state={state}
                 act={act}
                 onEdit={(task) => setEditor({ task, date: task.planDate })}
@@ -593,7 +605,22 @@ export default function App() {
       </main>
       {editor && (
         <TaskEditor
-          task={editor.task}
+          key={editor.task?.id}
+          task={
+            editor.task?.daily && !editor.task.seriesId
+              ? state.tasks.find((t) => t.id === editor.task?.id)
+              : editor.task
+          }
+          onSeries={
+            editor.task?.seriesId &&
+            state.tasks.some((t) => t.id === editor.task?.seriesId && !t.deletedAt)
+              ? () =>
+                  setEditor({
+                    task: state.tasks.find((t) => t.id === editor.task?.seriesId)!,
+                    date: editor.date,
+                  })
+              : undefined
+          }
           date={editor.date}
           categories={state.categories}
           settings={state.settings}
