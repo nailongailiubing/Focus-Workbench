@@ -39,7 +39,7 @@ export const taskInputSchema = z
     title: z.string().trim().min(1, '请填写任务名称').max(200),
     notes: z.string().max(10000),
     categoryId: id.nullable(),
-    priority: z.enum(['low', 'medium', 'high']),
+    priority: z.enum(['low', 'medium', 'high']).nullable().default(null),
     planDate: date.nullable(),
     dueDate: date.nullable(),
     schedule: scheduleSchema.optional(),
@@ -72,8 +72,21 @@ export const taskSchema = taskInputSchema.extend({
   order: z.number().finite(),
   deletedAt: stamp.nullable(),
 });
+export const taskSortSchema = z.enum([
+  'plan',
+  'planDesc',
+  'due',
+  'newest',
+  'oldest',
+  'priority',
+  'title',
+  'manual',
+]);
+export type TaskSort = z.infer<typeof taskSortSchema>;
 export const settingsSchema = z
   .object({
+    showPriority: z.boolean().default(true),
+    taskSort: taskSortSchema.default('plan'),
     clockBackground: categorySchema.shape.color.optional(),
     accentColor: categorySchema.shape.color.optional(),
     backgroundColor: categorySchema.shape.color.optional(),
@@ -90,6 +103,10 @@ export const settingsSchema = z
   .strict()
   .transform(({ accentColor, backgroundColor, ...settings }) => ({
     ...settings,
+    taskSort:
+      !settings.showPriority && settings.taskSort === 'priority'
+        ? ('plan' as const)
+        : settings.taskSort,
     ...(settings.clockBackground || backgroundColor
       ? { clockBackground: settings.clockBackground ?? backgroundColor }
       : {}),
@@ -269,6 +286,8 @@ export function initialState(): State {
       ['other', '其他', '#8993a3'],
     ].map(([id, name, color]) => ({ id, name, color })),
     settings: {
+      showPriority: true,
+      taskSort: 'plan',
       theme: 'system',
       clockStyle: 'digital',
       fontSize: 16,

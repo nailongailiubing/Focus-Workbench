@@ -1,1 +1,1 @@
-35b88a7392c7ac5fec707b17d41bd31bc61476cada5072a29d9b3fefeb91e37d  Focus-Workbench-Setup-1.7.0-x64.exe
+8331df9fa6fb1aec71ba63da9ce8d59445cd0d14d7960790f08b0ac1b6219c3c  Focus-Workbench-Setup-1.7.1-x64.exe

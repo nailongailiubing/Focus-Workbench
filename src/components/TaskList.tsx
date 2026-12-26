@@ -78,9 +78,11 @@ export function TaskList({
                   <i style={{ background: cat?.color ?? '#8993a3' }} />
                   {cat?.name ?? '未分类'}
                 </span>
-                <span className={`priority ${t.priority}`}>
-                  {{ low: '低', medium: '中', high: '高' }[t.priority]}优先级
-                </span>
+                {state.settings.showPriority && t.priority && (
+                  <span className={`priority ${t.priority}`}>
+                    {{ low: '低', medium: '中', high: '高' }[t.priority]}优先级
+                  </span>
+                )}
                 {t.estimateMinutes > 0 && (
                   <span>
                     {t.autoPlan ? '共' : '预计'} {t.estimateMinutes} 分钟

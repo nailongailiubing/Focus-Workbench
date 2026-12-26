@@ -10,6 +10,7 @@ import {
   taskInputSchema,
   categorySchema,
   settingsSchema,
+  taskSortSchema,
   stateSchema,
 } from './model';
 import { runningPlan } from './plan';
@@ -265,6 +266,12 @@ export class Engine {
         const id = z.string().parse(payload);
         this.state.categories = this.state.categories.filter((c) => c.id !== id);
         for (const t of this.state.tasks) if (t.categoryId === id) t.categoryId = null;
+        break;
+      }
+      case 'tasks.sort': {
+        const by = taskSortSchema.parse(payload);
+        if (by === 'priority' && !this.state.settings.showPriority) throw Error('任务优先级已关闭');
+        this.state.settings.taskSort = by;
         break;
       }
       case 'settings.save': {

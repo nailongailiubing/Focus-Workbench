@@ -1,5 +1,6 @@
 PASS daily calendar, completion and single-date deletion
 PASS month navigation, multiple selection, deselection & overrides
+PASS buttons stay visible, zoom in/out, move, hide via main & reopen mid-cycle
 PASS fixed bottom-right corner while dragging top-left: 251, 245, 237, 227, 219, 227, 237, 245, 251, 256
 PASS analog, countdown, pause and separate window sizes
 PASS restart, colors, saved sizes and stopping series

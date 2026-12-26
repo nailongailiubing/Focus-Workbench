@@ -57,7 +57,7 @@ export function TaskEditor({
           title: '',
           notes: '',
           categoryId: categories[0]?.id ?? null,
-          priority: 'medium',
+          priority: null,
           planDate: date,
           dueDate: null,
           estimateMinutes: 60,
@@ -234,7 +234,7 @@ export function TaskEditor({
                     <span>分钟</span>
                   </div>
                 </label>
-                <label>
+                <label className={settings.showPriority ? undefined : 'whole-row'}>
                   分类
                   <select
                     aria-label="分类"
@@ -249,18 +249,23 @@ export function TaskEditor({
                     ))}
                   </select>
                 </label>
-                <label>
-                  优先级
-                  <select
-                    aria-label="优先级"
-                    value={data.priority}
-                    onChange={(e) => set('priority', e.target.value as TaskInput['priority'])}
-                  >
-                    <option value="low">低优先级</option>
-                    <option value="medium">中优先级</option>
-                    <option value="high">高优先级</option>
-                  </select>
-                </label>
+                {settings.showPriority && (
+                  <label>
+                    优先级（可选）
+                    <select
+                      aria-label="优先级"
+                      value={data.priority ?? ''}
+                      onChange={(e) =>
+                        set('priority', (e.target.value || null) as TaskInput['priority'])
+                      }
+                    >
+                      <option value="">不设置</option>
+                      <option value="low">低优先级</option>
+                      <option value="medium">中优先级</option>
+                      <option value="high">高优先级</option>
+                    </select>
+                  </label>
+                )}
               </div>{' '}
               <div className="plan-choice">
                 <label>

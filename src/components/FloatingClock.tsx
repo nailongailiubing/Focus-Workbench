@@ -1,5 +1,16 @@
 import { useEffect, useState, useRef } from 'react';
-import { Bell, Grip, ArrowUpRight, Pause, Play, X, Clock3, Binary } from 'lucide-react';
+import {
+  Bell,
+  Grip,
+  ArrowUpRight,
+  Pause,
+  Play,
+  X,
+  Clock3,
+  Binary,
+  Plus,
+  Minus,
+} from 'lucide-react';
 import { localDate, elapsed } from '../../core/model';
 import type { ClockResult } from '../api';
 import { edges, type Edge, type Resize } from '../../core/clock-size';
@@ -87,6 +98,7 @@ export function FloatingClock() {
         } as React.CSSProperties
       }
     >
+      <div className="clock-mover" {...grip('move')} />
       <header>
         <button
           disabled={busy}
@@ -106,6 +118,12 @@ export function FloatingClock() {
             </>
           )}
         </button>
+        <button aria-label="缩小悬浮时钟" title="缩小" onClick={() => request('clock.smaller')}>
+          <Minus size={16} />
+        </button>
+        <button aria-label="放大悬浮时钟" title="放大" onClick={() => request('clock.larger')}>
+          <Plus size={16} />
+        </button>
         {timer && (
           <button
             disabled={busy}
@@ -124,8 +142,8 @@ export function FloatingClock() {
           <ArrowUpRight size={17} />
         </button>
         <button
-          aria-label="关闭悬浮时钟"
-          title="关闭悬浮时钟"
+          aria-label="隐藏悬浮时钟"
+          title="隐藏悬浮时钟"
           onClick={() => request('clock.hide')}
         >
           <X size={17} />
@@ -241,7 +259,7 @@ function useClockResize(setResizing: (v: boolean) => void, failed: () => void) {
     },
     [q],
   );
-  return (edge: Edge) => {
+  return (edge: Edge | 'move') => {
     const move = (e: React.PointerEvent) => {
       const start = q.pointer;
       if (!start || e.pointerId !== start.id) return;
@@ -262,6 +280,7 @@ function useClockResize(setResizing: (v: boolean) => void, failed: () => void) {
       onPointerDown(e: React.PointerEvent) {
         if (e.button !== 0 || q.pointer) return;
         e.preventDefault();
+        e.stopPropagation();
         e.currentTarget.setPointerCapture(e.pointerId);
         q.pointer = { id: e.pointerId, x: e.screenX, y: e.screenY };
         q.pending = { edge, begin: true, dx: 0, dy: 0 };

@@ -75,6 +75,19 @@ export function SettingsPage({
               </select>
             </label>
           </div>
+          <label className="switch-row priority-switch">
+            <div>
+              <strong>任务优先级</strong>
+              <span>新任务默认不设置。关闭后隐藏优先级，保留已填的值。</span>
+            </div>
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label="任务优先级"
+              checked={draft.showPriority}
+              onChange={(e) => set('showPriority', e.target.checked)}
+            />
+          </label>
           <div className="palette">
             <div className="colors-head">
               <h3>悬浮时钟背景</h3>

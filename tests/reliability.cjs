@@ -41,7 +41,14 @@ async function check(name, fn) {
     await page.locator('nav').getByRole('button', { name: '日历计划' }).click();
     await page.getByRole('button', { name: '下一周期', exact: true }).click();
     await page.getByRole('button', { name: '上一周期', exact: true }).click();
-    await page.getByRole('button', { name: '今天', exact: true }).click();
+    assert.equal(
+      await page
+        .locator('.calendar-toolbar')
+        .getByRole('button', { name: /^(今天|明天)$/ })
+        .count(),
+      0,
+    );
+    await page.getByRole('button', { name: '回到今天', exact: true }).click();
     const today = (await page.locator('.calendar-day.chosen').getAttribute('aria-label')).slice(3);
     const disabled = await page
       .locator('.day-cell')
@@ -56,7 +63,11 @@ async function check(name, fn) {
       assert.equal(blocked, day < today);
       assert.equal(add, day >= today);
     }
-    await page.getByRole('button', { name: '明天', exact: true }).click();
+    const tomorrow = new Date(Date.parse(today) + 86400000).toISOString().slice(0, 10);
+    const button = page.getByRole('button', { name: '选择 ' + tomorrow, exact: true });
+    if (!(await button.count()))
+      await page.getByRole('button', { name: '下一周期', exact: true }).click();
+    await button.click();
     const chosen = await page.locator('.calendar-day.chosen').getAttribute('aria-label');
     const date = chosen.replace('选择 ', '');
     await page

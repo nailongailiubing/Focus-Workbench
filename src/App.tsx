@@ -1,5 +1,6 @@
-import { tasksOn, firstPlanned, occurrence } from '../core/repeat';
-import { useCallback, useEffect, useState } from 'react';
+import { tasksOn, firstPlanned } from '../core/repeat';
+import { taskGroups, sortNames } from '../core/task-list';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   LayoutDashboard,
   ListTodo,
@@ -9,6 +10,8 @@ import {
   Settings as SettingsIcon,
   Plus,
   Search,
+  ArrowDownUp,
+  ChevronDown,
   CheckCircle2,
   Clock3,
   Target,
@@ -66,6 +69,7 @@ type Confirm = {
 };
 export default function App() {
   const [state, setState] = useState<State | null>(null),
+    [clockOpen, setClockOpen] = useState(false),
     [page, setPage] = useState('today'),
     [banner, setBanner] = useState(''),
     [dataPath, setDataPath] = useState(''),
@@ -78,6 +82,7 @@ export default function App() {
     [query, setQuery] = useState(''),
     [category, setCategory] = useState(''),
     [status, setStatus] = useState(''),
+    [doneExpanded, setDoneExpanded] = useState(true),
     [priority, setPriority] = useState(''),
     [calendarDay, setCalendarDay] = useState(() => localDate());
   const [systemDark, setSystemDark] = useState(matchMedia('(prefers-color-scheme: dark)').matches);
@@ -100,6 +105,8 @@ export default function App() {
   }, [page]);
   const apply = useCallback((r: Result) => {
     setState(r.state);
+    if (!r.state.settings.showPriority) setPriority('');
+    setClockOpen(r.clockOpen);
     setBanner(r.banner);
     setDataPath(r.dataPath);
     if (!r.ok) setError(r.error ?? '操作失败');
@@ -220,6 +227,18 @@ export default function App() {
       button: '结束并保存',
     });
   }
+  const today = localDate(new Date(now));
+  const all = useMemo(
+    () => (state ? tasksOn(state, [today]).sort((a, b) => a.order - b.order) : []),
+    [state, today],
+  );
+  const groups = useMemo(
+    () =>
+      state && page === 'tasks'
+        ? taskGroups(state, all, today, { query, category, status, priority })
+        : null,
+    [page, state, all, today, query, category, status, priority],
+  );
   if (!state)
     return (
       <div className="boot">
@@ -229,9 +248,16 @@ export default function App() {
       </div>
     );
   const route = routes.find((r) => r.id === page)!;
-  const today = localDate(new Date(now)),
-    all = tasksOn(state, [today]).sort((a, b) => a.order - b.order),
-    todayTasks = all.filter((t) => t.planDate === today),
+  const taskActions = {
+    state,
+    act,
+    onEdit: (task: Task) => setEditor({ task, date: task.planDate }),
+    onDelete: delTask,
+    onAdd: openCalendar,
+    reorder: state.settings.taskSort === 'manual',
+  };
+  const showDone = doneExpanded || !!(query || category || priority || status);
+  const todayTasks = all.filter((t) => t.planDate === today),
     remaining = todayTasks.filter((t) => t.status !== 'done'),
     done = todayTasks.length - remaining.length,
     stats = summary(state, ...dayBounds(today)),
@@ -318,8 +344,12 @@ export default function App() {
             <h1>{route.name}</h1>
           </div>
           <div className="header-actions">
-            <button className="secondary clock-launch" onClick={() => act('clock.open')}>
-              <Pin size={16} /> 悬浮时钟
+            <button
+              className="secondary clock-launch"
+              aria-pressed={clockOpen}
+              onClick={() => act('clock.toggle')}
+            >
+              <Pin size={16} /> {clockOpen ? '隐藏悬浮时钟' : '悬浮时钟'}
             </button>
             <div className="header-date">
               <CalendarDays size={16} />
@@ -474,7 +504,7 @@ export default function App() {
             </div>
           </>
         )}
-        {page === 'tasks' && (
+        {page === 'tasks' && groups && (
           <>
             <div className="filters">
               <div className="search-field">
@@ -499,16 +529,19 @@ export default function App() {
                   </option>
                 ))}
               </select>
-              <select
-                aria-label="筛选优先级"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-              >
-                <option value="">全部优先级</option>
-                <option value="high">高优先级</option>
-                <option value="medium">中优先级</option>
-                <option value="low">低优先级</option>
-              </select>
+              {state.settings.showPriority && (
+                <select
+                  aria-label="筛选优先级"
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                >
+                  <option value="">全部优先级</option>
+                  <option value="high">高优先级</option>
+                  <option value="medium">中优先级</option>
+                  <option value="low">低优先级</option>
+                  <option value="none">未设置</option>
+                </select>
+              )}
               <select
                 aria-label="筛选状态"
                 value={status}
@@ -524,7 +557,22 @@ export default function App() {
             </div>
             <section className="card">
               <div className="section-heading">
-                <h2>任务清单</h2>
+                <label className="sort-menu">
+                  <ArrowDownUp size={17} />
+                  <select
+                    aria-label="任务排序"
+                    value={state.settings.taskSort}
+                    onChange={(e) => act('tasks.sort', e.target.value)}
+                  >
+                    {Object.entries(sortNames)
+                      .filter(([key]) => state.settings.showPriority || key !== 'priority')
+                      .map(([key, label]) => (
+                        <option key={key} value={key}>
+                          {label}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 <div className="inline">
                   <button
                     className="text-button"
@@ -543,40 +591,36 @@ export default function App() {
                   </button>
                 </div>
               </div>
-              <TaskList
-                tasks={all
-                  .concat(
-                    state.tasks.flatMap((root) => {
-                      if (
-                        !root.schedule ||
-                        all.some((t) => t.id === root.id || t.seriesId === root.id)
-                      )
-                        return [];
-                      const day = firstPlanned(root, today);
-                      const next = day && occurrence(root, day, state.settings);
-                      return next && !state.tasks.some((t) => t.id === next.id) ? [next] : [];
-                    }),
-                  )
-                  .filter(
-                    (t) =>
-                      (!query ||
-                        (t.title + ' ' + t.notes).toLowerCase().includes(query.toLowerCase())) &&
-                      (!category || (t.categoryId ?? 'none') === category) &&
-                      (!priority || t.priority === priority) &&
-                      (!status ||
-                        (status === 'overdue'
-                          ? t.status !== 'done' && !!t.dueDate && t.dueDate < today
-                          : status === 'unplanned'
-                            ? !t.planDate
-                            : t.status === status)),
+              {groups.open.length > 0 && (
+                <section className="task-group open-group" aria-label="未完成任务">
+                  <h2>
+                    未完成 <span>{groups.open.length}</span>
+                  </h2>
+                  <TaskList tasks={groups.open} {...taskActions} />
+                </section>
+              )}
+              {groups.done.length > 0 && (
+                <section className="task-group done-group" aria-label="已完成任务">
+                  {query || category || priority || status ? (
+                    <h2>
+                      已完成 <span>{groups.done.length}</span>
+                    </h2>
+                  ) : (
+                    <button
+                      className="done-toggle"
+                      aria-expanded={showDone}
+                      onClick={() => setDoneExpanded(!doneExpanded)}
+                    >
+                      <ChevronDown size={17} />
+                      已完成 <span>{groups.done.length}</span>
+                    </button>
                   )}
-                state={state}
-                act={act}
-                onEdit={(task) => setEditor({ task, date: task.planDate })}
-                onDelete={delTask}
-                onAdd={openCalendar}
-                reorder
-              />
+                  {showDone && <TaskList tasks={groups.done} {...taskActions} />}
+                </section>
+              )}
+              {!groups.open.length && !groups.done.length && (
+                <TaskList tasks={[]} {...taskActions} />
+              )}
             </section>
           </>
         )}

@@ -365,3 +365,74 @@
     border-top: 1px solid var(--border);
   }
 }
+
+.clock-launch[aria-pressed='true'] {
+  color: var(--blue-text);
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.priority-switch {
+  margin-top: 16px;
+}
+.editor-main .whole-row {
+  grid-column: 1/-1;
+}
+.sort-menu {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: relative;
+  color: var(--blue-text);
+}
+.sort-menu svg {
+  pointer-events: none;
+  position: absolute;
+  left: 11px;
+}
+.sort-menu select {
+  padding: 8px 30px 8px 36px;
+  color: inherit;
+  background: var(--surface-soft);
+  font-weight: 600;
+}
+.task-group h2,
+.done-toggle {
+  font-size: 0.95rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  margin: 0;
+  font-weight: 650;
+  padding: 5px 0 10px;
+}
+.task-group h2 span,
+.done-toggle span {
+  font-size: 0.87rem;
+  line-height: 1.55;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--accent-bg);
+  color: var(--blue-text);
+  font-variant-numeric: tabular-nums;
+}
+.task-group + .task-group {
+  border-top: 1px solid var(--border);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.done-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.done-group .done-toggle,
+.done-group h2 {
+  color: var(--muted);
+}
+.done-group .done-toggle:hover {
+  color: var(--blue-text);
+}
+.done-group .done-toggle span,
+.done-group h2 span {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
